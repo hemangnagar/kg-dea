@@ -130,11 +130,23 @@ def neighborhood(rows,ids,hops=2):
         selected=nxt; reached|={r[k] for r in nxt for k in ['subject','object']}
     return selected
 
+def rows_by_rid():
+    """Evidence rows keyed by SQLite rowid, with runtime re-marks applied (cached per override version)."""
+    def make():
+        with connect() as db:
+            raw=[dict(r) for r in db.execute("SELECT rowid AS rid,* FROM evidence").fetchall()]
+        rids=[r.pop('rid') for r in raw]
+        return dict(zip(rids,marks.apply(raw)))
+    return cached(('byrid',),make)
+
 def graph_rows(persona,ids,hops,rows=None,**filters):
-    """Rows within `hops` of `ids`: from Neo4j when it is the graph store, else from the in-memory edge list.
+    """Rows within `hops` of `ids`: traversed in Neo4j when it is the graph store, else in the in-memory edge list.
     `rows` is the already-filtered in-memory candidate set used for the fallback."""
     if neo.ready():
-        try:return neo.neighborhood_rows(persona,ids,hops,**filters)
+        try:
+            table=rows_by_rid(); found=[table[i] for i in neo.neighborhood_rids(persona,ids,hops,**filters)]
+            # The persona filter ran in Cypher; repeat it on the app's own rows so access never rests on one store.
+            return [r for r in found if r['classification']=='U' and 'LES' not in (r['controls'] or '')] if persona=='unclassified' else found
         except Exception as e:
             log.warning('neo4j: traversal failed (%s: %s); using the in-memory edge list',type(e).__name__,str(e)[:160]); neo.reset_state()
     return neighborhood(rows if rows is not None else visible(persona),ids,hops)
