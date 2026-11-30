@@ -8,8 +8,8 @@ edge list and say so.
 
 Model: (:Entity:<Kind> {id, name, kind, place, aliases, domain, domain_name}) nodes, and one relationship per
 evidence row, typed by the predicate in upper case, carrying its provenance: rid (the SQLite rowid), cable, paragraph,
-date, until_date, classification, controls, agency. Traversals return rids; the app maps them to its cached rows. Runtime re-marks rewrite classification/controls on the affected relationships
-(the published values are kept in pub_classification/pub_controls); analyst aliases rewrite the node's alias list.
+date, until_date, classification, controls, agency. Traversals return rids; the app maps them to its cached rows. Runtime re-marks rewrite the access tier and its display mark on the affected relationships
+(the published values are kept in pub_classification/pub_controls/pub_mark); analyst aliases rewrite the node's alias list.
 """
 import logging
 import os
@@ -45,7 +45,7 @@ def corpus_signature():
     from . import store
     with store.connect() as db:
         n = db.execute('SELECT count(*) FROM evidence').fetchone()[0]
-    return f'v2:{store.DB}:{n}'
+    return f'v3:{store.DB}:{n}'
 
 
 def ready():
@@ -86,6 +86,7 @@ def disable():
 
 def load(world_entities, domain, rows, overrides, added_aliases, batch=2000):
     """Replace the graph with this corpus. rows are published evidence rows; overrides {(cable, paragraph): (class, controls)}."""
+    from .marking import label
     d = driver()
     with d.session(database='neo4j') as s:
         s.run('MATCH (n) CALL (n) { DETACH DELETE n } IN TRANSACTIONS OF 5000 ROWS').consume()
@@ -96,14 +97,13 @@ def load(world_entities, domain, rows, overrides, added_aliases, batch=2000):
                   'aliases': list(e.get('aliases') or []) + [a for a in added_aliases.get(e['id'], []) if a not in (e.get('aliases') or [])],
                   'domain': domain.get(e['id']) or '', 'domain_name': by_id[domain[e['id']]]['name'] if domain.get(e['id']) else ''} for e in world_entities]
         for kind in sorted({n['kind'] for n in nodes}):
-            label = kind.capitalize()
             chunk = [n for n in nodes if n['kind'] == kind]
-            s.run(f'UNWIND $rows AS x CREATE (n:Entity:{label}) SET n = x', rows=chunk).consume()
+            s.run(f'UNWIND $rows AS x CREATE (n:Entity:{kind.capitalize()}) SET n = x', rows=chunk).consume()
         for predicate in sorted({r['predicate'] for r in rows}):
             rel = predicate.upper()
             chunk = [{'s': r['subject'], 'o': r['object'], 'p': {'rid': r['rid'], 'predicate': predicate, 'cable': r['cable'], 'paragraph': r['paragraph'], 'date': r['date'],
                       'until_date': r['until_date'] or '', 'classification': r['classification'], 'controls': r['controls'] or '', 'agency': r['agency'],
-                      'pub_classification': r['classification'], 'pub_controls': r['controls'] or '', 'remarked': False}} for r in rows if r['predicate'] == predicate]
+                      'mark': label(r['classification'], r['controls']), 'pub_mark': label(r['classification'], r['controls']), 'pub_classification': r['classification'], 'pub_controls': r['controls'] or '', 'remarked': False}} for r in rows if r['predicate'] == predicate]
             for i in range(0, len(chunk), batch):
                 s.run(f'UNWIND $rows AS x MATCH (a:Entity {{id: x.s}}), (b:Entity {{id: x.o}}) CREATE (a)-[r:{rel}]->(b) SET r = x.p', rows=chunk[i:i + batch]).consume()
         counts = s.run('MATCH (n:Entity) WITH count(n) AS nodes MATCH ()-[r]->() RETURN nodes, count(r) AS relationships').single()
@@ -115,11 +115,12 @@ def load(world_entities, domain, rows, overrides, added_aliases, batch=2000):
 
 def apply_marks(overrides):
     """Make the relationships' effective marks match the current override set."""
-    run('MATCH ()-[r]->() WHERE r.remarked SET r.classification = r.pub_classification, r.controls = r.pub_controls, r.remarked = false')
-    items = [{'cable': c, 'paragraph': p, 'classification': v[0], 'controls': v[1] or ''} for (c, p), v in overrides.items()]
+    from .marking import label
+    run('MATCH ()-[r]->() WHERE r.remarked SET r.classification = r.pub_classification, r.controls = r.pub_controls, r.mark = r.pub_mark, r.remarked = false')
+    items = [{'cable': c, 'paragraph': p, 'classification': v[0], 'controls': v[1] or '', 'mark': label(v[0], v[1])} for (c, p), v in overrides.items()]
     if items:
         run('UNWIND $items AS o MATCH ()-[r]->() WHERE r.cable = o.cable AND r.paragraph = o.paragraph '
-            'SET r.classification = o.classification, r.controls = o.controls, r.remarked = true', items=items)
+            'SET r.classification = o.classification, r.controls = o.controls, r.mark = o.mark, r.remarked = true', items=items)
 
 
 def set_aliases(entity, names):
@@ -161,7 +162,7 @@ def _plain(value):
         return {'node': value.get('name') or value.get('signature') or value.element_id, 'labels': sorted(value.labels), **{k: value[k] for k in ('id', 'kind', 'place', 'domain_name', 'aliases') if k in value}}
     if isinstance(value, Relationship):
         return {'relationship': value.type, 'from': value.start_node.get('name') if value.start_node else None, 'to': value.end_node.get('name') if value.end_node else None,
-                **{k: value[k] for k in ('date', 'until_date', 'cable', 'paragraph', 'classification', 'controls', 'agency') if k in value}}
+                **{k: value[k] for k in ('date', 'until_date', 'cable', 'paragraph', 'mark', 'agency') if k in value}}
     if isinstance(value, Path):
         return ' → '.join((n.get('name') or n.element_id) for n in value.nodes)
     if isinstance(value, (list, tuple)):

@@ -15,7 +15,7 @@ from .xmlio import render
 from .settings import load_config
 from .providers import provider_from_config, BudgetExceeded
 from .llm import answer_question
-from . import auth, marks, narrate, aliases, neo
+from . import auth, marks, narrate, aliases, neo, marking
 import os
 import logging
 log=logging.getLogger('inteldoc')
@@ -155,9 +155,9 @@ def compact(rows,limit=60):
     grouped={}
     for r in sorted(rows,key=lambda r:(r['date'],r['cable'],r['paragraph']),reverse=True):
         key=(r['subject'],r['predicate'],r['object'],r['date'],r['until_date'])
-        if key not in grouped:grouped[key]={**r,'citations':[],'count':0,'agencies':[]}
+        if key not in grouped:grouped[key]={**r,'mark':marking.label(r['classification'],r['controls']),'citations':[],'count':0,'agencies':[]}
         item=grouped[key]
-        citation={'cable':r['cable'],'paragraph':r['paragraph'],'mark':r['classification']+('//'+r['controls'].replace(',','//') if r['controls'] else '')}
+        citation={'cable':r['cable'],'paragraph':r['paragraph'],'mark':marking.label(r['classification'],r['controls'])}
         item['count']+=1
         if r['agency'] not in item['agencies']:item['agencies'].append(r['agency'])
         if len(item['citations'])<3 and citation not in item['citations']:item['citations'].append(citation)
@@ -354,8 +354,8 @@ def brief(body:Question):
         names_in=sorted({n for r in related for n in (r['caller_name'],r['callee_name'])})
         dates=sorted(r['call_start'][:10] for r in related)
         total=max(total_related,len(related)); span=f'between {dates[0]} and {dates[-1]}' if dates[0]!=dates[-1] else f'on {dates[0]}'
-        paragraphs=paragraphs+[{'title':'Partner call records','text':f'Separately, FBI call records (U//LES) hold {total} call{"s" if total!=1 else ""} {"among" if len(people)>1 else "involving"} the people connected to this answer{" in the years the question names" if years else ""}, {span}: {", ".join(names_in[:8])}{", and others" if len(names_in)>8 else ""}. {"The " + str(len(related)) + " most recent are" if total>len(related) else "They are"} listed under Call records.','facts':[],'citations':[{'cable':r['id'],'paragraph':0,'mark':'U//LES'} for r in related[:3]]}]
-    note=[p for p in paragraphs if p['text'].startswith('Only Unclassified')]
+        paragraphs=paragraphs+[{'title':'Partner call records','text':f'Separately, FBI call records (LES) hold {total} call{"s" if total!=1 else ""} {"among" if len(people)>1 else "involving"} the people connected to this answer{" in the years the question names" if years else ""}, {span}: {", ".join(names_in[:8])}{", and others" if len(names_in)>8 else ""}. {"The " + str(len(related)) + " most recent are" if total>len(related) else "They are"} listed under Call records.','facts':[],'citations':[{'cable':r['id'],'paragraph':0,'mark':'U//LES'} for r in related[:3]]}]
+    note=[p for p in paragraphs if p['text'].startswith('Only CUI')]
     paragraphs=[p for p in paragraphs if p not in note]+note  # the access note stays last, after any appended paragraphs
     for p in paragraphs:
         seen=[]
@@ -382,10 +382,13 @@ class CypherQuery(BaseModel):
 @app.post('/api/cypher')
 def cypher(body:CypherQuery):
     """Developer console: one read-only Cypher statement against the graph store."""
-    if body.persona!='secret':raise HTTPException(403,'The Cypher console reads the whole graph and is available to the Secret // NOFORN persona only')
+    if body.persona!='secret':raise HTTPException(403,'The Cypher console reads the whole graph and is available to the LES persona only')
     if not neo.ready():raise HTTPException(503,'Neo4j is not the graph store on this server')
     try:return neo.console(body.query)
     except Exception as e:raise HTTPException(400,f'{type(e).__name__}: {str(e)[:500]}')
+
+def marks_listing():
+    return [{**o,'mark':marking.label(o['classification'],o['controls']),'published_mark':marking.label(o['original_classification'],o['original_controls'])} for o in marks.listing()]
 
 class MarkChange(BaseModel):
     cable:str=Field(min_length=1,max_length=80)
@@ -394,15 +397,15 @@ class MarkChange(BaseModel):
     persona:Persona='secret'
 
 @app.get('/api/marks')
-def list_marks():return {'overrides':marks.listing()}
+def list_marks():return {'overrides':marks_listing()}
 
 @app.post('/api/marks')
 def set_mark(body:MarkChange):
-    if body.persona!='secret':raise HTTPException(403,'Only the Secret // NOFORN persona may change portion marks in this demo')
+    if body.persona!='secret':raise HTTPException(403,'Only the LES persona may change handling marks in this demo')
     try:classification,controls=marks.set_mark(body.cable,body.paragraph,body.classification)
     except KeyError:raise HTTPException(404,'No such paragraph')
     BRIEFS.clear(); bump_version(); sync_neo()
-    return {'cable':body.cable,'paragraph':body.paragraph,'mark':marks.mark_text(classification,controls),'overrides':marks.listing()}
+    return {'cable':body.cable,'paragraph':body.paragraph,'mark':marking.label(classification,controls),'overrides':marks_listing()}
 
 class AliasChange(BaseModel):
     entity:str=Field(min_length=1,max_length=80)
@@ -436,7 +439,7 @@ def remove_alias(entity:str,alias:str,persona:Persona='secret'):
 
 @app.delete('/api/marks')
 def reset_marks(persona:Persona='secret'):
-    if persona!='secret':raise HTTPException(403,'Only the Secret // NOFORN persona may change portion marks in this demo')
+    if persona!='secret':raise HTTPException(403,'Only the LES persona may change handling marks in this demo')
     marks.clear(); BRIEFS.clear(); bump_version(); sync_neo()
     return {'overrides':[]}
 
@@ -473,30 +476,33 @@ def cable(id:str,persona:Persona='secret'):
         for item in corroboration(people,event['date'] if event else str(c.report_date)):
             calls.append({**item,'a_name':entities()[item['a']]['name'],'b_name':entities()[item['b']]['name'],'records':[{**r,'caller_name':entities()[r['caller']]['name'] if r['caller'] in entities() else r['caller']} for r in item['records']]})
     open_doc=persona=='secret' or document_class=='U'
-    return {'id':id,'agency':c.agency,'date':str(c.report_date),'subject':c.subject if open_doc else 'Accessible portion of synthetic reporting','place':c.place,'source':c.source_id if open_doc else 'Withheld','reliability':c.reliability if open_doc else 'Withheld','paragraphs':[{'number':p.number,'mark':p.mark,'classification':p.classification,'text':p.text,'remarked':p.number in remarked} for p in visible_p],'redacted':len(c.paragraphs)-len(visible_p),'synthetic':True,'corroborating_calls':calls,'remarkable':persona=='secret'}
+    return {'id':id,'agency':c.agency,'date':str(c.report_date),'subject':c.subject if open_doc else 'Accessible portion of synthetic reporting','place':c.place,'source':c.source_id if open_doc else 'Withheld','reliability':c.reliability if open_doc else 'Withheld','paragraphs':[{'number':p.number,'mark':marking.label(p.classification,p.controls),'classification':p.classification,'text':p.text,'remarked':p.number in remarked} for p in visible_p],'redacted':len(c.paragraphs)-len(visible_p),'synthetic':True,'corroborating_calls':calls,'remarkable':persona=='secret'}
 
 @app.get('/api/cables/{id}/xml')
 def xml(id:str,persona:Persona='secret'):
     with connect() as db:r=db.execute("SELECT record FROM cables WHERE id=? AND state='validated'",(id,)).fetchone()
     if not r:raise HTTPException(404)
     c=Cable.model_validate_json(r[0])
-    if persona=='unclassified' and c.classification=='S':raise HTTPException(403,'Full XML contains inaccessible paragraphs')
-    return Response(render(c),media_type='application/xml')
+    if persona=='unclassified' and c.classification=='S':raise HTTPException(403,'The full document contains paragraphs this persona may not see')
+    return Response(render(c,display=True),media_type='application/xml')
 
 @app.get('/api/cdr/{record_id}')
 def cdr_record(record_id:str,persona:Persona='secret'):
-    if persona!='secret':raise HTTPException(403,'Partner call records carry LES handling and are not available to this persona')
+    if persona!='secret':raise HTTPException(403,'Partner call records are Law Enforcement Sensitive and are not available to this persona')
     with connect() as db:r=db.execute('SELECT * FROM cdr WHERE record_id=?',(record_id.replace('FBI-CDR-',''),)).fetchone()
     if not r:raise HTTPException(404,'No such record')
     r=dict(r)
     def side(label,person,window):
         e=entities().get(person) if person else None
         return {'label':label,'person':person,'name':e['name'] if e else None,'kind':e['kind'] if e else None,'window':json.loads(window) if window else None}
-    return {'record_id':r['record_id'],'provider':r['provider'],'handling':r['handling'],'call_start':r['call_start'],'duration_seconds':r['duration_seconds'],'call_type':r['call_type'],
+    return {'record_id':r['record_id'],'provider':r['provider'],'handling':marking.RESTRICTED,'call_start':r['call_start'],'duration_seconds':r['duration_seconds'],'call_type':r['call_type'],
             'caller':side(r['caller_label'],r['caller_person'],r['caller_window']),'callee':side(r['callee_label'],r['callee_person'],r['callee_window']),'synthetic':True}
 
 @app.get('/api/scorecard')
-def scorecard():return score()
+def scorecard():
+    s=score()
+    if s.get('partner_cdr'):s['partner_cdr']={**s['partner_cdr'],'handling':marking.RESTRICTED}
+    return s
 
 @app.get('/api/world')
 def world_summary():
@@ -525,7 +531,7 @@ def runtime():
         authored=db.execute("SELECT count(*) FROM cables WHERE state='validated' AND record LIKE '%\"authored\":true%'").fetchone()[0]
     generated=json.loads(row[0]) if row else {}
     store_info=neo.info()
-    return {'graph_store':f"Neo4j {store_info['version']} ({store_info['edition']})" if store_info else 'SQLite edge list, in memory','neo4j':store_info,
+    return {'personas':marking.PERSONAS,'graph_store':f"Neo4j {store_info['version']} ({store_info['edition']})" if store_info else 'SQLite edge list, in memory','neo4j':store_info,
             'query_provider':cfg.get('query_provider','offline'),
             'narrative_provider':generated.get('provider') or cfg.get('provider','offline'),
             'extraction':generated.get('extraction') or cfg.get('extraction','deterministic'),
@@ -596,7 +602,7 @@ def export_graphml(persona:Persona='secret',predicates:str='',year_from:int|None
         for key in ['name','kind','place']:E.SubElement(n,'{%s}data'%NS,key=key).text=str(e.get(key,''))
     for k,f in enumerate(facts):
         ed=E.SubElement(g,'{%s}edge'%NS,id=f'e{k}',source=f['subject'],target=f['object'])
-        for key,val in [('predicate',f['predicate']),('date',f['date']),('until',f['until_date']),('citations',f['count']),('agencies',','.join(f['agencies'])),('classification',f['classification'])]:
+        for key,val in [('predicate',f['predicate']),('date',f['date']),('until',f['until_date']),('citations',f['count']),('agencies',','.join(f['agencies'])),('classification',f['mark'])]:
             E.SubElement(ed,'{%s}data'%NS,key=key).text=str(val)
     return Response(E.tostring(root,xml_declaration=True,encoding='utf-8',pretty_print=True),media_type='application/xml',headers={'Content-Disposition':f'attachment; filename="inteldoc-{persona}.graphml"'})
 
@@ -609,7 +615,7 @@ def export_edges(persona:Persona='secret',predicates:str='',year_from:int|None=N
     ents=entities()
     for f in facts:
         c=f['citations'][0]
-        w.writerow([f['subject'],ents[f['subject']]['name'],f['predicate'],f['object'],ents[f['object']]['name'],f['date'],f['until_date'],f['count'],'|'.join(f['agencies']),f['classification'],c['cable'],c['paragraph']])
+        w.writerow([f['subject'],ents[f['subject']]['name'],f['predicate'],f['object'],ents[f['object']]['name'],f['date'],f['until_date'],f['count'],'|'.join(f['agencies']),f['mark'],c['cable'],c['paragraph']])
     return PlainTextResponse(out.getvalue(),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="inteldoc-{persona}-edges.csv"'})
 
 @app.get('/api/export/nodes.csv')
