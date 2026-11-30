@@ -7,8 +7,8 @@ variable is unset, or the server is unreachable or holds a different corpus, cal
 edge list and say so.
 
 Model: (:Entity:<Kind> {id, name, kind, place, aliases, domain, domain_name}) nodes, and one relationship per
-evidence row, typed by the predicate in upper case, carrying its provenance: cable, paragraph, date, until_date,
-classification, controls, agency. Runtime re-marks rewrite classification/controls on the affected relationships
+evidence row, typed by the predicate in upper case, carrying its provenance: rid (the SQLite rowid), cable, paragraph,
+date, until_date, classification, controls, agency. Traversals return rids; the app maps them to its cached rows. Runtime re-marks rewrite classification/controls on the affected relationships
 (the published values are kept in pub_classification/pub_controls); analyst aliases rewrite the node's alias list.
 """
 import logging
@@ -19,8 +19,6 @@ import time
 log = logging.getLogger('inteldoc')
 _LOCK = threading.Lock()
 _STATE = {'driver': None, 'ready': None, 'checked': 0.0, 'info': None}
-ROW = ("startNode(r).id AS subject, r.predicate AS predicate, endNode(r).id AS object, r.cable AS cable, r.paragraph AS paragraph, "
-       "r.date AS date, r.until_date AS until_date, r.classification AS classification, r.controls AS controls, r.agency AS agency")
 
 
 def enabled():
@@ -47,7 +45,7 @@ def corpus_signature():
     from . import store
     with store.connect() as db:
         n = db.execute('SELECT count(*) FROM evidence').fetchone()[0]
-    return f'{store.DB}:{n}'
+    return f'v2:{store.DB}:{n}'
 
 
 def ready():
@@ -103,7 +101,7 @@ def load(world_entities, domain, rows, overrides, added_aliases, batch=2000):
             s.run(f'UNWIND $rows AS x CREATE (n:Entity:{label}) SET n = x', rows=chunk).consume()
         for predicate in sorted({r['predicate'] for r in rows}):
             rel = predicate.upper()
-            chunk = [{'s': r['subject'], 'o': r['object'], 'p': {'predicate': predicate, 'cable': r['cable'], 'paragraph': r['paragraph'], 'date': r['date'],
+            chunk = [{'s': r['subject'], 'o': r['object'], 'p': {'rid': r['rid'], 'predicate': predicate, 'cable': r['cable'], 'paragraph': r['paragraph'], 'date': r['date'],
                       'until_date': r['until_date'] or '', 'classification': r['classification'], 'controls': r['controls'] or '', 'agency': r['agency'],
                       'pub_classification': r['classification'], 'pub_controls': r['controls'] or '', 'remarked': False}} for r in rows if r['predicate'] == predicate]
             for i in range(0, len(chunk), batch):
@@ -144,17 +142,17 @@ def _filter(persona, predicates, agencies, lo, hi, kinds):
     return (' AND ' + ' AND '.join(clauses) if clauses else ''), params
 
 
-def neighborhood_rows(persona, ids, hops=2, predicates=None, agencies=None, lo=None, hi=None, kinds=None):
-    """Evidence rows within `hops` of `ids`, with the same semantics as the in-memory traversal: expand the frontier
-    hops-1 times over the filtered relationships, then return every filtered relationship touching what was reached."""
+def neighborhood_rids(persona, ids, hops=2, predicates=None, agencies=None, lo=None, hi=None, kinds=None):
+    """Ids (SQLite rowids) of the evidence rows within `hops` of `ids`, with the same semantics as the in-memory
+    traversal: expand the frontier hops-1 times over the filtered relationships, then take every filtered relationship
+    touching what was reached. Neo4j does the traversal and filtering; only integers cross the wire."""
     where, params = _filter(persona, predicates, agencies, lo, hi, kinds)
     reached = set(ids)
     with driver().session(database='neo4j', default_access_mode='READ') as s:
         for _ in range(max(0, hops - 1)):
             found = s.run(f'MATCH (n:Entity)-[r]-(m:Entity) WHERE n.id IN $reached{where} RETURN collect(DISTINCT m.id) AS ids', reached=sorted(reached), **params).single()['ids']
             reached |= set(found)
-        result = s.run(f'MATCH (n:Entity)-[r]-(m:Entity) WHERE n.id IN $reached{where} WITH DISTINCT r RETURN {ROW}', reached=sorted(reached), **params)
-        return [dict(x) for x in result]
+        return s.run(f'MATCH (n:Entity)-[r]-(m:Entity) WHERE n.id IN $reached{where} RETURN collect(DISTINCT r.rid) AS rids', reached=sorted(reached), **params).single()['rids']
 
 
 def _plain(value):

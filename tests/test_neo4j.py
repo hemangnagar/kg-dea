@@ -28,10 +28,10 @@ def test_traversals_match_the_in_memory_graph(web):
         rows = web.visible(persona)
         for ids, hops in [(['org-01'], 1), (['org-01'], 2), (['p-anzures-y'], 2), (['org-02', 'org-03'], 3), (['cor-nogales'], 1)]:
             ids = [i for i in ids if i in web.allowed_ids(persona)]
-            assert sorted(map(key, neo.neighborhood_rows(persona, ids, hops))) == sorted(map(key, web.neighborhood(rows, ids, hops))), (persona, ids, hops)
+            assert sorted(map(key, web.graph_rows(persona, ids, hops))) == sorted(map(key, web.neighborhood(rows, ids, hops))), (persona, ids, hops)
     # Filters: predicates, agencies, year window and node kinds, as the explorer sends them.
     filtered = web.filtered_rows('secret', 'structure', 2015, 2018, 'DEA,FBI', 'organization,person,corridor')
-    got = neo.neighborhood_rows('secret', ['org-01'], 2, predicates=set(web.PREDICATE_GROUPS['structure']), agencies={'DEA', 'FBI'}, lo='2015-01-01', hi='2018-12-31', kinds={'organization', 'person', 'corridor'})
+    got = web.graph_rows('secret', ['org-01'], 2, predicates=set(web.PREDICATE_GROUPS['structure']), agencies={'DEA', 'FBI'}, lo='2015-01-01', hi='2018-12-31', kinds={'organization', 'person', 'corridor'})
     assert sorted(map(key, got)) == sorted(map(key, web.neighborhood(filtered, ['org-01'], 2))) and got
 
 
@@ -61,13 +61,13 @@ def test_remarks_and_aliases_reach_neo4j(web):
     c = TestClient(web.app)
     with store.connect() as db:
         row = db.execute("SELECT cable,paragraph,subject FROM evidence WHERE classification='S' AND predicate='leads' AND object='org-01' AND subject='p-anzures-y' LIMIT 1").fetchone()
-    before = neo.neighborhood_rows('unclassified', ['org-01'], 1, predicates={'leads'})
+    before = web.graph_rows('unclassified', ['org-01'], 1, predicates={'leads'})
     assert not [r for r in before if r['subject'] == 'p-anzures-y']
     assert c.post('/api/marks', json={'cable': row['cable'], 'paragraph': row['paragraph'], 'classification': 'U'}).status_code == 200
-    after = neo.neighborhood_rows('unclassified', ['org-01'], 1, predicates={'leads'})
+    after = web.graph_rows('unclassified', ['org-01'], 1, predicates={'leads'})
     assert [r for r in after if r['subject'] == 'p-anzures-y' and r['controls'] == 'FOUO']
     assert c.delete('/api/marks').status_code == 200
-    assert not [r for r in neo.neighborhood_rows('unclassified', ['org-01'], 1, predicates={'leads'}) if r['subject'] == 'p-anzures-y']
+    assert not [r for r in web.graph_rows('unclassified', ['org-01'], 1, predicates={'leads'}) if r['subject'] == 'p-anzures-y']
     c.post('/api/aliases', json={'entity': 'p-anzures-y', 'alias': 'The Doctor'})
     assert 'The Doctor' in neo.run('MATCH (n:Entity {id: $id}) RETURN n.aliases AS a', id='p-anzures-y')[0]['a']
     c.delete('/api/aliases?entity=p-anzures-y&alias=The%20Doctor')

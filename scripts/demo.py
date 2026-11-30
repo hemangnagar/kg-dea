@@ -39,7 +39,7 @@ def main():
             # Load the served corpus into Neo4j (INTELDOC_NEO4J_URI/USER/PASSWORD). Safe to repeat: it replaces the graph.
             from inteldoc import neo, marks, aliases, app as web
             from inteldoc.store import connect
-            with connect() as db:rows=[dict(r) for r in db.execute('SELECT * FROM evidence')]
+            with connect() as db:rows=[dict(r) for r in db.execute('SELECT rowid AS rid,* FROM evidence')]
             print(json.dumps(neo.load(web.world()['entities'],web.domain_of(),rows,marks.overrides(),aliases.by_entity())))
         if args.command in ['evaluate','build']:
             result=score();data_root().mkdir(parents=True,exist_ok=True)
