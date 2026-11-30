@@ -46,6 +46,7 @@ def describe(fact, names):
     company = f'{O}, a {o.get("sector", "")} company based in {o.get("place", "")},' if o['kind'] == 'company' else O
     corridor = f'the {O}' if o['kind'] == 'corridor' and not O.lower().startswith('the ') else O
     ident = 'phone' if 'TEL' in O else 'account' if 'ACCT' in O else 'identifier'
+    who = lambda e: e['name'] if e['kind'] != 'identifier' else f"the number {e['name']}, which no reporting ties to a person,"
     table = {
         'leads': f'{S} led {O} from {d}{until_phrase(u)}.',
         'member_of': f'{S} was a member of {O} from {d}{until_phrase(u)}.',
@@ -69,7 +70,7 @@ def describe(fact, names):
         'extradited_in': f'{S} was extradited in {E} on {d}.',
         'released_in': f'{S} was released in {E} on {d}.',
         'uses': f'{S} used the {ident} {O} on {d}.',
-        'called': f'{S} called {O} on {d}.',
+        'called': f'{who(s)} called {who(o)} on {d}.',
     }
     return table.get(p, f'{S} {p.replace("_", " ")} {O} on {d}.')
 
@@ -92,8 +93,10 @@ def merge_calls(items, names):
     merged = []
     for (s, o), group in groups.items():
         dates = sorted(x['fact']['date'] for x in group)
-        text = (f"{names[s]['name']} called {names[o]['name']} on {dates[0]}." if len(dates) == 1 else
-                f"{names[s]['name']} called {names[o]['name']} {len(dates)} times between {dates[0]} and {dates[-1]}.")
+        who = lambda e: e['name'] if e['kind'] != 'identifier' else f"the number {e['name']}, which no reporting ties to a person,"
+        text = (f"{who(names[s])} called {who(names[o])} on {dates[0]}." if len(dates) == 1 else
+                f"{who(names[s])} called {who(names[o])} {len(dates)} times between {dates[0]} and {dates[-1]}.")
+        text = text[0].upper() + text[1:]
         merged.append({'text': text, 'indexes': [x['index'] for x in group]})
     return merged
 
@@ -119,7 +122,7 @@ def compose(question, facts, names, persona, cables_cited, agencies, calls_cited
             continue
         if key == 'communications':
             merged = merge_calls(group, names)
-            paragraphs.append({'title': title, 'text': ' '.join(m['text'] for m in merged) + ' These come from partner call records, where each phone label is resolved to the person who held it on the day of the call.',
+            paragraphs.append({'title': title, 'text': ' '.join(m['text'] for m in merged) + ' These come from partner call records. The records carry only numbers; a number is tied to a person only where a cable reports that person using it.',
                                'facts': [i for m in merged for i in m['indexes']]})
             continue
         sentences, indexes = [], []

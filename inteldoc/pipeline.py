@@ -425,10 +425,18 @@ def run(limit=None, retry_failed=False, config=None, workers=1):
 def score():
     truth = {Fact(**f).key() for f in json.loads((world_dir() / 'graph_truth.json').read_text())}
     with connect() as db:
-        recovered = {tuple(r) for r in db.execute("SELECT DISTINCT subject,predicate,object,date,until_date FROM evidence WHERE predicate!='called'")}
+        # Telephone-attribution cables are supplemental reporting outside the sampled plan: their statements are true to
+        # the world's handset holders but are not world-graph edges, so the extraction metrics leave them out and the
+        # partner-data panel reports them instead.
+        from .attribution import supplemental_ids
+        supplemental = supplemental_ids(db)
+        recovered = {tuple(r)[1:] for r in db.execute("SELECT DISTINCT cable,subject,predicate,object,date,until_date FROM evidence WHERE predicate!='called'") if r[0] not in supplemental}
         planted, contradictions, corrections, rejected = set(), set(), 0, 0
         for r in db.execute("SELECT record FROM cables WHERE state='validated'"):
-            c = Cable.model_validate_json(r[0]); planted.update(f.key() for p in c.paragraphs for f in p.facts)
+            c = Cable.model_validate_json(r[0])
+            if c.supplement:
+                continue
+            planted.update(f.key() for p in c.paragraphs for f in p.facts)
             if c.dispute:
                 d = c.dispute; contradictions.add((d['subject'], d['predicate'], d['object'], d['reported_date']))
             corrections += bool(c.corrects); rejected += c.extraction_rejected

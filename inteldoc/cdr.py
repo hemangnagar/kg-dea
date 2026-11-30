@@ -1,10 +1,13 @@
 """Synthetic call detail records from a partner agency, generated from the world and ingested as a second evidence source.
 
-The world's identifiers (DEMO-TEL-nnnnn labels) are held by named people over dated windows, and about one in ten
-changes hands. Calls are sampled around the world's events and among members of the same organization, always using
-the label each person held at the time, so every record has a known true caller and callee. Ingestion resolves
-labels to people by the holder windows and writes `called` edges with the record as provenance. The scorecard
-compares the resolution with the truth, including on the numbers that changed hands.
+In the world, people hold handsets over dated windows and about a third of handsets change hands. Calls are sampled
+around the world's events and among members of the same organization using whichever handset each person held that
+day, so every record has a known true caller and callee, kept in a truth file for scoring.
+
+A call record itself says nothing about who was on the line: two numbers, a time, a duration. Ingestion therefore
+attributes a number to a person only from cable reporting (`uses` statements: a source naming someone's number, a
+handset recovered at an arrest, toll analysis), never from the world's holder table. Where reporting is silent the
+call stays a call between numbers. The scorecard reports how much could be attributed and how often it was right.
 
 Labels are deliberately non-dialable. No cell-site or location data is generated.
 """
@@ -156,75 +159,131 @@ def generate(seed=42, count=14000, world=None, out=None):
     return {'records': len(records), 'path': str(out / 'fbi-cdr.csv')}
 
 
-def resolve(label, when, phones_by_name):
-    """Label -> (person, holder window) by the dated holder windows; None for unknown labels or times outside every window."""
-    ph = phones_by_name.get(label)
-    if not ph:
+ATTRIBUTION_AFTER_DAYS = 730   # a report keeps attributing a number for two years after it was made
+ATTRIBUTION_BEFORE_DAYS = 90   # and reaches back three months before it, never further
+
+
+def reports(db, world):
+    """What the reporting says about who uses which number: {label: [(date, person, cable, paragraph), ...]} sorted by date.
+    Built only from `uses` statements extracted from cables. The world's holder table is never consulted."""
+    names = {e['id']: e['name'] for e in world['entities'] if e['kind'] == 'identifier' and 'TEL' in e['name']}
+    people = {e['id'] for e in world['entities'] if e['kind'] == 'person'}
+    out = {}
+    for r in db.execute("SELECT subject,object,date,cable,paragraph FROM evidence WHERE predicate='uses' ORDER BY date,cable,paragraph"):
+        if r['object'] in names and r['subject'] in people:
+            out.setdefault(names[r['object']], []).append((r['date'], r['subject'], r['cable'], r['paragraph']))
+    return out
+
+
+def resolve(label, day, reported):
+    """Number -> (person, basis) from reporting alone. The most recent report at or before the call decides, if it is
+    no more than two years old; failing that, a report made within three months after the call. Otherwise nobody."""
+    known = reported.get(label)
+    if not known:
         return None, None
-    for h in ph['holders']:
-        if h['from'] <= when < h['to']:
-            return h['person'], h
+    when = date.fromisoformat(day)
+    before = [r for r in known if r[0] <= day]
+    if before:
+        r = before[-1]; gap = (when - date.fromisoformat(r[0])).days
+        if gap <= ATTRIBUTION_AFTER_DAYS:
+            return r[1], {'person': r[1], 'cable': r[2], 'paragraph': r[3], 'reported': r[0], 'gap_days': gap, 'direction': 'before the call'}
+    after = [r for r in known if r[0] > day]
+    if after:
+        r = after[0]; gap = (date.fromisoformat(r[0]) - when).days
+        if gap <= ATTRIBUTION_BEFORE_DAYS:
+            return r[1], {'person': r[1], 'cable': r[2], 'paragraph': r[3], 'reported': r[0], 'gap_days': gap, 'direction': 'after the call'}
     return None, None
 
 
 def ingest(path=None, world=None):
-    """Load the partner CSV, resolve each record, store it, and write `called` edges into the evidence table."""
+    """Load the partner CSV, attribute each number from cable reporting, store the records, and write `called` edges.
+    A party nobody has reported on stays a number: the edge then runs to the phone itself, not to a person.
+    Numbers outside the world's identifiers are kept in the record table only."""
     world = world or load_world()
     path = Path(path) if path else cdr_dir() / 'fbi-cdr.csv'
-    phones = {e['name']: e for e in world['entities'] if e['kind'] == 'identifier'}
+    phone_ids = {e['name']: e['id'] for e in world['entities'] if e['kind'] == 'identifier'}
     with open(path, newline='') as f:
         rows = list(csv.DictReader(f))
     with connect() as db:
+        reported = reports(db, world)
         db.execute("DELETE FROM evidence WHERE cable LIKE 'FBI-CDR-%'")
         db.execute('DELETE FROM cdr')
-        resolved = 0
+        both = edges = 0
         for r in rows:
             day = r['call_start'][:10]
-            caller, cw = resolve(r['caller_label'], day, phones)
-            callee, ew = resolve(r['callee_label'], day, phones)
+            caller, cw = resolve(r['caller_label'], day, reported)
+            callee, ew = resolve(r['callee_label'], day, reported)
             classification, controls = r['handling'].split('//', 1) if '//' in r['handling'] else (r['handling'], '')
             db.execute('INSERT INTO cdr VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                        (r['record_id'], r['provider'], r['call_start'], int(r['duration_seconds']), r['caller_label'], r['callee_label'], r['call_type'],
                         caller, callee, json.dumps(cw) if cw else None, json.dumps(ew) if ew else None, r['handling']))
-            if caller and callee:
-                resolved += 1
+            both += bool(caller and callee)
+            a, b = caller or phone_ids.get(r['caller_label']), callee or phone_ids.get(r['callee_label'])
+            if a and b and a != b:
+                edges += 1
                 db.execute('INSERT OR IGNORE INTO evidence VALUES(?,?,?,?,?,?,?,?,?,?)',
-                           (f"FBI-CDR-{r['record_id']}", 0, caller, 'called', callee, day, '', classification, controls, r['provider']))
-    return {'records': len(rows), 'resolved_both_parties': resolved}
+                           (f"FBI-CDR-{r['record_id']}", 0, a, 'called', b, day, '', classification, controls, r['provider']))
+    return {'records': len(rows), 'both_parties_attributed': both, 'call_edges_written': edges, 'numbers_with_reporting': len(reported)}
 
 
 def score():
-    """Resolution accuracy against the generator's truth, overall and on the numbers that changed hands; a naive baseline for contrast."""
+    """How much of the call data reporting could attribute, and how often that attribution was right, against the
+    generator's truth (who really placed each call), which the resolver never sees."""
     truth_path = cdr_dir() / 'fbi-cdr-truth.json'
     if not truth_path.exists():
         return None
     truth = json.loads(truth_path.read_text())
     world = load_world()
-    phones = {e['name']: e for e in world['entities'] if e['kind'] == 'identifier'}
-    shared = {name for name, e in phones.items() if len(e['holders']) > 1}
+    phones = {e['name']: e for e in world['entities'] if e['kind'] == 'identifier' and 'TEL' in e['name']}
     with connect() as db:
-        rows = db.execute('SELECT record_id,caller_label,callee_label,caller_person,callee_person FROM cdr').fetchall()
+        rows = db.execute('SELECT record_id,call_start,caller_label,callee_label,caller_person,callee_person FROM cdr').fetchall()
+        reported = reports(db, world)
+        from .attribution import supplemental_ids
+        supplemental = supplemental_ids(db)
+        statements = db.execute("SELECT DISTINCT subject,object,date,cable FROM evidence WHERE predicate='uses'").fetchall()
     if not rows:
         return None
-    total = correct = shared_total = shared_correct = naive_correct = unresolved = 0
-    for rid, la, lb, pa, pb in rows:
+    ids = {e['id']: name for name, e in phones.items()}
+    phone_statements = [s for s in statements if s['object'] in ids]
+    consistent = sum(1 for s in phone_statements if holder_at(phones[ids[s['object']]], s['date']) == s['subject'])
+    total = both = one = neither = unknown_number = parties = attributed = correct = stale = 0
+    seen = set()
+    for rid, start, la, lb, pa, pb in rows:
         t = truth.get(rid)
         if t is None:
             continue
         total += 1
-        ok = (pa == t['caller'] and pb == t['callee'])
-        correct += ok
-        if la in shared or lb in shared:
-            shared_total += 1; shared_correct += ok
-        # Naive baseline: a label always belongs to its first known holder.
-        first = lambda label: phones[label]['holders'][0]['person'] if label in phones else None
-        naive_correct += (first(la) == t['caller'] and first(lb) == t['callee'])
-        unresolved += (pa is None or pb is None)
-    return {'provider': PROVIDER, 'handling': '//'.join(HANDLING), 'records': total, 'unresolved_records': unresolved,
-            'resolution_accuracy': correct / total if total else 0,
-            'shared_number_records': shared_total, 'shared_number_accuracy': shared_correct / shared_total if shared_total else 0,
-            'naive_first_holder_accuracy': naive_correct / total if total else 0,
-            'call_edges': db_count(), 'method': 'Labels resolved to people by dated holder windows; a call becomes a called edge only when both parties resolve.'}
+        unknown_number += (la not in phones or lb not in phones)
+        both += bool(pa and pb); one += bool(pa) != bool(pb); neither += not pa and not pb
+        for label, got, true in ((la, pa, t['caller']), (lb, pb, t['callee'])):
+            if label not in phones:
+                continue
+            seen.add(label); parties += 1
+            if got:
+                attributed += 1
+                if got == true:
+                    correct += 1
+                elif any(h['person'] == got for h in phones[label]['holders']):
+                    stale += 1  # reported for someone who did hold this number, at another time
+    naive = lambda label: reported[label][0][1] if label in reported else None  # first person ever reported, forever
+    naive_right = naive_made = 0
+    for rid, start, la, lb, pa, pb in rows:
+        t = truth.get(rid)
+        if t is None:
+            continue
+        for label, true in ((la, t['caller']), (lb, t['callee'])):
+            if label in phones and naive(label):
+                naive_made += 1; naive_right += naive(label) == true
+    return {'provider': PROVIDER, 'handling': '//'.join(HANDLING), 'records': total, 'records_with_unknown_number': unknown_number,
+            'records_both_attributed': both, 'records_one_attributed': one, 'records_unattributed': neither,
+            'numbers_seen': len(seen), 'numbers_with_reporting': len([l for l in seen if l in reported]),
+            'parties': parties, 'parties_attributed': attributed, 'attribution_accuracy': correct / attributed if attributed else 0,
+            'wrong_attributions': attributed - correct, 'wrong_because_number_changed_hands': stale,
+            'naive_first_report_accuracy': naive_right / naive_made if naive_made else 0,
+            'attribution_statements': len(phone_statements), 'attribution_statements_true': consistent,
+            'attribution_cables': len(supplemental), 'after_days': ATTRIBUTION_AFTER_DAYS, 'before_days': ATTRIBUTION_BEFORE_DAYS,
+            'call_edges': db_count(),
+            'method': 'A number is tied to a person only when a cable reports that person using it: the most recent report at or before the call, if no more than two years old, otherwise a report made within three months after it. Call records themselves carry no names. Unreported numbers stay numbers.'}
 
 
 def db_count():

@@ -50,6 +50,7 @@ class Cable(BaseModel):
     quantities: list[str] = Field(default_factory=list)
     authored: bool = False
     extraction_rejected: int = 0
+    supplement: str | None = None  # 'attribution' for telephone-attribution reporting added outside the sampled plan
 
     @property
     def classification(self):
