@@ -14,8 +14,18 @@ def attrs(classification,controls,day):
         a.update({q('ism:classificationReason'):'1.4(c)',q('ism:declassDate'):str(day.replace(year=day.year+25)) if (day.month,day.day)!=(2,29) else str(date(day.year+25,2,28)),q('ism:declassException'):'25X1',q('ism:derivedFrom'):'Unspecified',q('ism:derivativelyClassifiedBy'):'Unspecified'})
     return a
 
-def render(cable):
-    a=attrs(cable.classification,cable.controls,cable.report_date)
+def display_attrs(classification,controls,day):
+    """ISM attributes in the unclassified display scheme: everything is U; the restricted tier carries the LES non-IC marking."""
+    from .marking import label,RESTRICTED
+    a={q('ism:classification'):'U',q('ism:ownerProducer'):'USA',q('ism:createDate'):str(day)}
+    if label(classification,controls)==RESTRICTED:a[q('ism:nonICmarkings')]='LES'
+    return a
+
+def render(cable,display=False):
+    """PUBS-like XML. display=True writes handling in the unclassified display scheme (LES/CUI/U) for serving;
+    the default keeps the corpus's stored form, which the published archive and its checks use."""
+    from .marking import label
+    a=(display_attrs if display else attrs)(cable.classification,cable.controls,cable.report_date)
     root=E.Element(q('pubs:IntelDoc'),nsmap=NS,attrib={**a,'COIProtectionLevel':'3','DESVersion':'5',q('irm:DESVersion'):'3',q('ism:DESVersion'):'5',q('ntk:DESVersion'):'3',q('ism:resourceElement'):'true'})
     def sub(parent,tag,text=None,attrib=None):
         el=E.SubElement(parent,q(tag),attrib=attrib or {}); el.text=text; return el
@@ -45,7 +55,7 @@ def render(cable):
     sub(admin,'pubs:OtherProperty','0',{'qualifier':'DocumentPrecedence'})
     sub(admin,'pubs:OtherProperty',f'{cable.agency} SYNTHETIC IIR',{'qualifier':'HEADER'})
     ext=sub(sub(admin,'pubs:ExtensionElements'),'cia:AdminstrativeMetadataExtensions');sub(ext,'cia:DocumentStatus','ACTIVE');sub(ext,'cia:OrigintingSystem','LEGACY')
-    desc=sub(pm,'pubs:DescriptiveMetadata'); mark=cable.classification+''.join('//'+c for c in cable.controls)
+    desc=sub(pm,'pubs:DescriptiveMetadata'); mark=label(cable.classification,cable.controls) if display else cable.classification+''.join('//'+c for c in cable.controls)
     sub(desc,'pubs:Title',f'SUBJ: ({mark}) {cable.subject}',a);sub(desc,'pubs:Language','eng',{'encoding':'ISO639-3'});sub(desc,'pubs:Description','Synthetic demonstration record',a)
     geo=sub(sub(sub(desc,'pubs:Coverage'),'pubs:GeospatialExtent'),'pubs:GeographicIdentifier');sub(geo,'pubs:PlaceName',cable.place,a)
     keywords=sub(desc,'pubs:Subject')
@@ -56,8 +66,8 @@ def render(cable):
     sub(source,'pubs:Para',f'SOURCE: {cable.source_id} CONTEXT: {cable.reliability}',a)
     sub(sub(sub(desc,'pubs:ExtensionElements'),'cia:DescriptiveMetaDataExtensions'),'cia:Collection','CC')
     body=sub(root,'pubs:DocumentBody',attrib=a)
-    text=f'SUBJ: ({mark}) {cable.subject}\n\n'+'\n\n'.join(f'{p.number}. ({p.mark}) {p.text}' for p in cable.paragraphs)
-    text+=f'\nTOPIC: CN\nREQUIREMENT: DEMO\nDATE OF ACQUISITION: {cable.report_date}\nPOC: {cable.office}\nWARNING: FICTIONAL TRAINING DATA\nAGENCY: {cable.agency}\nDECLASSIFY ON: {a.get(q("ism:declassDate"),"N/A")}\nEND OF MESSAGE {mark}'
+    text=f'SUBJ: ({mark}) {cable.subject}\n\n'+'\n\n'.join(f'{p.number}. ({label(p.classification,p.controls) if display else p.mark}) {p.text}' for p in cable.paragraphs)
+    text+=f'\nTOPIC: CN\nREQUIREMENT: DEMO\nDATE OF ACQUISITION: {cable.report_date}\nPOC: {cable.office}\nWARNING: FICTIONAL TRAINING DATA\nAGENCY: {cable.agency}'+('' if display else f'\nDECLASSIFY ON: {a.get(q("ism:declassDate"),"N/A")}')+f'\nEND OF MESSAGE {mark}'
     sub(body,'pubs:PreformattedText',text,a)
     xml=E.tostring(root,encoding='utf-8',xml_declaration=True,pretty_print=True)
     parsed=E.fromstring(xml,E.XMLParser(resolve_entities=False,no_network=True))

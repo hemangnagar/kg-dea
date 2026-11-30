@@ -6,7 +6,7 @@ The demo takes 12 to 15 minutes plus questions. Rehearse it once end to end the 
 
 ## 1. What the audience should leave believing
 
-1. The ingest understands real IC document structure: PUBS.XML, ISM portion marks, NTK profiles.
+1. The ingest understands real IC document structure: PUBS.XML, ISM handling marks, NTK profiles.
 2. The graph answers questions that keyword search cannot: multi-hop, temporal, cross-agency.
 3. The whole thing can be measured, because the corpus was built from a known world with ground truth.
 
@@ -38,15 +38,15 @@ chromium --app=http://127.0.0.1:8000
 | Check | Expected |
 |---|---|
 | `curl http://127.0.0.1:8000/api/health` | `{"status":"ok","validated":5000,...}` |
-| Top of the Investigate page, persona Secret // NOFORN | 5,000 accessible cables, 958 connected entities, 15,041 distinct accessible facts (3,241 from cables plus the call edges) |
-| Same, persona Unclassified // FOUO | 5,000 cables, 784 entities, 2,256 facts |
+| Top of the Investigate page, persona Law Enforcement Sensitive (LES) | 5,000 accessible cables, 958 connected entities, 15,041 distinct accessible facts (3,241 from cables plus the call edges) |
+| Same, persona Controlled Unclassified (CUI) | 5,000 cables, 784 entities, 2,256 facts |
 | The notice line under the search box | "Narratives by anthropic plus 51 hand-written" |
-| Click a citation chip in any answer | a dialog with the cable, the highlighted paragraph and portion marks |
+| Click a citation chip in any answer | a dialog with the cable, the highlighted paragraph and handling marks |
 | Graph explorer tab | a network draws within two seconds |
 
 If any check fails, see section 7 before changing anything else.
 
-**Stage settings.** Browser at 110 percent zoom, window at least 1400 pixels wide, persona set to **Secret // NOFORN**, Investigate tab selected, no dialog open, search box empty. Have the projector show the browser only.
+**Stage settings.** Browser at 110 percent zoom, window at least 1400 pixels wide, persona set to **Law Enforcement Sensitive (LES)**, Investigate tab selected, no dialog open, search box empty. Have the projector show the browser only.
 
 ## 3. The script
 
@@ -56,7 +56,7 @@ Each step gives you what to do, what appears, and what to say. The numbers are t
 
 Do nothing yet. Point at the stats row.
 
-Say: "Five thousand synthetic intelligence cables about fictional Mexican cartels, 2010 to 2026, in real PUBS XML with real portion marks. Every organization, person, nickname, company and vessel is invented; only the geography is real. We built the world first and generated the cables from it, so we know the complete truth behind the corpus, which is what lets us measure the graph at the end. The analyst sees one search box."
+Say: "Five thousand synthetic intelligence cables about fictional Mexican cartels, 2010 to 2026, in real PUBS XML with real handling marks. Every organization, person, nickname, company and vessel is invented; only the geography is real. We built the world first and generated the cables from it, so we know the complete truth behind the corpus, which is what lets us measure the graph at the end. The analyst sees one search box."
 
 ### Step 0b. The Workspace: the end-user page (90 seconds)
 
@@ -76,13 +76,13 @@ Appears: "Found 24 supported relationships." Each line is a company, a relations
 
 Say: "No cable says 'company X is connected to Bruma del Cobre'. The graph walked organization to event to company, two hops, across cables from different agencies, and brought back every path with the paragraph behind it. Keyword search on the organization name would have returned a thousand cables and no answer."
 
-Point at the chips: "Every bracket is a cable and a paragraph number with its portion mark."
+Point at the chips: "Every bracket is a cable and a paragraph number with its handling mark."
 
 ### Step 2. Open a citation (60 seconds)
 
 Click the first citation chip in the first result.
 
-Appears: a dialog with the cable header (agency, date, subject, source and reliability grade), the numbered paragraphs with their portion marks, and the cited paragraph highlighted.
+Appears: a dialog with the cable header (agency, date, subject, source and reliability grade), the numbered paragraphs with their handling marks, and the cited paragraph highlighted.
 
 Say: "This is the actual document. The paragraph the graph cited is highlighted. The marks on each paragraph are what the ingest read, and the roll-up at the document level was computed from them, not templated." Scroll once to show it reads like reporting: source access, caveats, aliases. "Four thousand nine hundred of these were written by a model from the planted facts, fifty-one by hand as exemplars, and every one passed the same checker: planted facts present, no invented names, no invented numbers."
 
@@ -92,31 +92,31 @@ Close the dialog with the × button.
 
 Click the chip **Who led Bruma del Cobre in 2021?**
 
-Appears: one relationship. "Yesenia Anzures Ibarra leads Bruma del Cobre, 2020-02-27 to 2027-01-01 (exclusive)", three citation chips, all marked S//NF. The right panel shows the neighborhood; click **Timeline** on that panel to see the dated windows.
+Appears: one relationship. "Yesenia Anzures Ibarra leads Bruma del Cobre, 2020-02-27 to 2027-01-01 (exclusive)", three citation chips, all marked LES. The right panel shows the neighborhood; click **Timeline** on that panel to see the dated windows.
 
-Say: "Leadership is a window, not a fact. The question asked about 2021; the graph found the window that contains it. The previous boss was killed on the Colima road in February 2020 and she took over. Six agencies reported it, 112 citations in total, every one of them Secret."
+Say: "Leadership is a window, not a fact. The question asked about 2021; the graph found the window that contains it. The previous boss was killed on the Colima road in February 2020 and she took over. Six agencies reported it, 112 citations in total, every one of them LES."
 
 Leave this question in the box.
 
 ### Step 4. The persona switch (90 seconds, the most important step)
 
-At the top right, change **Persona** from Secret // NOFORN to **Unclassified // FOUO**.
+At the top right, change **Persona** from Law Enforcement Sensitive (LES) to **Controlled Unclassified (CUI)**.
 
 Appears: the page clears and re-runs the same question. "No supported relationships were found in the accessible reporting." The stats row drops to 784 entities and 2,256 facts.
 
-Say: "Same question, same corpus, a user without Secret access. The answer is not redacted after the fact; the graph was filtered before traversal, so the paragraphs this user cannot see were never on the table. Her leadership exists only in S//NF paragraphs, so for this user it does not exist."
+Say: "Same question, same corpus, a user without LES access. The answer is not redacted after the fact; the graph was filtered before traversal, so the paragraphs this user cannot see were never on the table. Her leadership exists only in LES paragraphs, so for this user it does not exist."
 
-Click the chip **Which companies connect to Bruma del Cobre?** while still Unclassified: 24 results again, now without the owns edges, and every chip reads U or U//FOUO. Click one chip: the dialog shows a notice that paragraphs were withheld under this persona.
+Click the chip **Which companies connect to Bruma del Cobre?** while still CUI: 24 results again, now without the owns edges, and every chip reads U or CUI. Click one chip: the dialog shows a notice that paragraphs were withheld under this persona.
 
 Say: "Public facts survive, financial structure does not. Each paragraph carried its own mark, and that is the unit of access."
 
-Switch the persona back to **Secret // NOFORN**.
+Switch the persona back to **Law Enforcement Sensitive (LES)**.
 
 ### Step 4b. Re-marking at runtime (90 seconds)
 
-Back at **Secret // NOFORN**, with **Who led Bruma del Cobre in 2021?** answered, open the first citation chip (a Treasury cable). Each paragraph in the dialog has a small selector showing its mark. On the highlighted paragraph, change **S//NF** to **U//FOUO**. The paragraph gets a "re-marked at runtime" badge, the stats row refreshes, and the open question re-runs.
+Back at **Law Enforcement Sensitive (LES)**, with **Who led Bruma del Cobre in 2021?** answered, open the first citation chip (a Treasury cable). Each paragraph in the dialog has a small selector showing its mark. On the highlighted paragraph, change **LES** to **CUI**. The paragraph gets a "re-marked at runtime" badge, the stats row refreshes, and the open question re-runs.
 
-Say: "A classifier just downgraded one paragraph. Nothing else changed." Close the dialog and switch the persona to **Unclassified // FOUO**: the leadership answer now appears for this user, cited to that one paragraph, marked U//FOUO. Switch back to Secret, click **Re-marked paragraphs** in the Workspace, and click **Reset all to the published marks**.
+Say: "A reviewer just downgraded one paragraph. Nothing else changed." Close the dialog and switch the persona to **Controlled Unclassified (CUI)**: the leadership answer now appears for this user, cited to that one paragraph, marked CUI. Switch back to LES, click **Re-marked paragraphs** in the Workspace, and click **Reset all to the published marks**.
 
 Say: "Access follows the mark on the paragraph, not the document, and the graph re-filters every time. The corpus itself was never rewritten, so a reset restores the published marks."
 
@@ -134,13 +134,13 @@ Click the chip **Which corridors did Bruma del Cobre control?**
 
 Appears: 18 controls relationships, each a plaza or route with a from and until date: Manzanillo port plaza, Lázaro Cárdenas, the Highway 15 Pacific route, Nogales crossing, San Luis Río Colorado, Mexicali.
 
-Say: "Plazas change hands. Nogales went to this organization in 2013 under an accord, back to its rival in 2019 when the accord collapsed, and back again in 2022 when a plaza boss defected. Those are four dated windows in the graph, each backed by reporting." Optionally: "At Unclassified this question has no answer either; corridor control is Secret-only reporting."
+Say: "Plazas change hands. Nogales went to this organization in 2013 under an accord, back to its rival in 2019 when the accord collapsed, and back again in 2022 when a plaza boss defected. Those are four dated windows in the graph, each backed by reporting." Optionally: "At CUI this question has no answer either; corridor control is LES-only reporting."
 
 ### Step 6. Partner data: the FBI call records (2 minutes)
 
 Click the chip **Who did Yesenia Anzures Ibarra call in 2022?**
 
-Appears: 24 call relationships, each "A called B" with a date and an amber chip reading "FBI call record" with the mark U//LES.
+Appears: 24 call relationships, each "A called B" with a date and an amber chip reading "FBI call record" with the mark LES.
 
 Say: "This is a second source from a second agency: a spreadsheet of call records, not a document. The numbers in it are labels that change hands. The graph resolved each one to the person who held it on the day of the call, and fused the result with the cable-derived graph, keeping the provenance separate: amber chips are partner records, green chips are cable paragraphs."
 
@@ -152,11 +152,11 @@ Say: "Same number, different holder a year earlier. Resolving by the window rath
 
 Now click the chip **Who led Bruma del Cobre in 2021?** and open the first citation chip (a Treasury cable).
 
-Appears: above the paragraphs, an amber notice: "Partner data (FBI call records, U//LES): 3 calls between Yesenia Anzures Ibarra and Nicanor Abundis Fregoso" in the week before the event, each a chip.
+Appears: above the paragraphs, an amber notice: "Partner data (FBI call records, LES): 3 calls between Yesenia Anzures Ibarra and Nicanor Abundis Fregoso" in the week before the event, each a chip.
 
 Say: "The cable says these two were involved in the same event. The partner agency's records show them talking three times in the days before. Nobody read the spreadsheet against the cable; the graph did." Close the dialog.
 
-Switch the persona to **Unclassified // FOUO** and click the call question chip again: no results. Say: "LES-handled partner data is not available to this user, and neither are the corroborations." Switch back to **Secret // NOFORN**.
+Switch the persona to **Controlled Unclassified (CUI)** and click the call question chip again: no results. Say: "LES-handled partner data is not available to this user, and neither are the corroborations." Switch back to **Law Enforcement Sensitive (LES)**.
 
 ### Step 7. The alias trap (45 seconds, optional)
 
@@ -197,7 +197,7 @@ Appears: four metrics, then the evidence paragraph, then recall by edge type.
 
 Say: "This is measured, not claimed. We know every relationship the world contains, 3,156 of them. The extractor recovered 97 percent from the text. The 5.5 percent precision gap is the planted contradictions: the extractor correctly reported what the contradicting cables said, and those claims are wrong on purpose. Excluding them, nothing extracted was false."
 
-Point at the table: "Membership and ownership are the hardest edges, because they live only in Secret paragraphs and appear in fewer cables."
+Point at the table: "Membership and ownership are the hardest edges, because they live only in LES paragraphs and appear in fewer cables."
 
 Scroll to the panel **Partner data: FBI call records**. Say: "Fourteen thousand synthetic records. Number-to-person resolution by the dated holder windows is right 99.9 percent of the time, including on the 8,700 records involving a number that changed hands; resolving every number to its first known holder would be right 76 percent of the time. The errors are numbers still used by a previous holder for a few weeks after a handover, which is in the data on purpose."
 
@@ -217,7 +217,7 @@ Return to **Investigate**. Say: "Real document structure, questions keyword sear
 
 **Is any of this real?** No person, organization, company, vessel, nickname or document is real. The places are. A blocklist of real organization and official names is enforced on both the world and every cable.
 
-**Who wrote the cables?** 4,949 by Claude Haiku 5.5 from the planted facts and the hand-written exemplars, 51 by hand. Every cable passed a deterministic checker: planted entities and dates present, no names outside the world, no numbers outside the planted quantities, portion marks valid, 250 to 900 words.
+**Who wrote the cables?** 4,949 by Claude Haiku 5.5 from the planted facts and the hand-written exemplars, 51 by hand. Every cable passed a deterministic checker: planted entities and dates present, no names outside the world, no numbers outside the planted quantities, handling marks valid, 250 to 900 words.
 
 **What did it cost?** About twelve dollars of API spend for the full corpus, including retries, in about two and a half hours.
 
@@ -241,15 +241,15 @@ Return to **Investigate**. Say: "Real document structure, questions keyword sear
 
 ## 5. Safe questions beyond the script
 
-All tested on the published corpus at Secret // NOFORN:
+All tested on the published corpus at Law Enforcement Sensitive (LES):
 
 | Question | Result |
 |---|---|
 | Who is La Garza? | disambiguation between Lorena Mijares Ocampo and Irene Sandoval Quiroga |
 | Who was a member of Los del Cedro Partido? | 18 relationships, leadership and membership windows |
-| Who owns Transportes Cerro Pardo? | 3 relationships, owner and nominee (Secret only; empty at Unclassified) |
-| Who did Fermín Loera Arriaga call in 2018? | 20 call relationships (Secret only) |
-| Who did Lorena Mijares Ocampo call in 2016? | 24 call relationships (Secret only) |
+| Who owns Transportes Cerro Pardo? | 3 relationships, owner and nominee (LES only; empty at CUI) |
+| Who did Fermín Loera Arriaga call in 2018? | 20 call relationships (LES only) |
+| Who did Lorena Mijares Ocampo call in 2016? | 24 call relationships (LES only) |
 | What happened in Reynosa in 2020? | 6 relationships around the Reynosa plaza events of that year |
 | Who controlled the Nogales crossing? | 4 control windows, two organizations |
 
@@ -283,7 +283,7 @@ Questions that will not work well: anything without an entity name, place or yea
 
 **An answer says "Check that the local API is running."** The server died. Restart it; the browser needs no reload.
 
-**The persona switch seems stuck.** Reload the page; the persona resets to Secret and the state clears.
+**The persona switch seems stuck.** Reload the page; the persona resets to LES and the state clears.
 
 **A dialog will not close.** Press Escape.
 
