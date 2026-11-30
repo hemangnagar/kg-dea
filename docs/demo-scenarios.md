@@ -85,6 +85,18 @@ Say: "Two organizations, two graphs. The question started in one, a call record 
 3. Graph explorer: the links under the canvas export the accessible graph as GraphML or Neo4j CSV, respecting the persona. Open a Source cable's **PUBS XML** link to show the document as ingested, portion marks and all.
 4. **World bible**: six invented factions, 23 real places and routes, 53 named people. Anyone can check a name against the public record and find nothing.
 
+## 9. Under the hood: Neo4j
+
+**What it shows:** the graph lives in Neo4j, and a developer can ask it anything in Cypher.
+
+1. Developer view, Secret persona. The left panel's status reads "Neo4j 5.x (community)". Click **Cypher console**.
+2. Click **Leaders of an organization**: three rows, the same succession as scenario 1, with citation counts (324, 282, and the current leader's).
+3. Click **Calls across organizations**: call volumes between each pair of organization graphs, the aggregate behind scenario 4.
+4. Click **Shortest path between two people**: Yesenia Anzures Ibarra → Fermín Loera Arriaga → Ramona Ruvalcaba Ponce → Lorena Mijares Ocampo, three hops across two organizations.
+5. Type `MATCH (n) DETACH DELETE n` and run it: the server refuses, "Writing in read access mode not allowed".
+
+Say: "Nodes are entities, and every relationship is one cited statement with its cable, paragraph and portion mark. The explorer and the question box run on the same store; this console is the raw view."
+
 ---
 
 ## Questions that will not work, and why

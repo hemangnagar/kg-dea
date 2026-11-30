@@ -29,3 +29,5 @@ truststore==0.10.5
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 uvicorn==0.38.0
+neo4j==5.28.1
+pytz==2026.6
