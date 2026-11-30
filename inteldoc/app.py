@@ -310,13 +310,13 @@ def brief(body:Question):
                 where=(f'caller_person IN ({q}) AND callee_person IN ({q})' if len(people)>1 else f'(caller_person IN ({q}) OR callee_person IN ({q}))')+" AND caller_person IS NOT NULL AND callee_person IS NOT NULL AND call_start BETWEEN ? AND ?"
                 args=list(people)*2+[lo,hi]
                 total_related=db.execute(f'SELECT count(*) FROM cdr WHERE {where}',args).fetchone()[0]
-                rows=db.execute(f'SELECT record_id,call_start,duration_seconds,caller_person,callee_person FROM cdr WHERE {where} ORDER BY call_start DESC LIMIT 300',args).fetchall()
+                rows=db.execute(f'SELECT record_id,call_start,duration_seconds,caller_person,callee_person,caller_label,callee_label FROM cdr WHERE {where} ORDER BY call_start DESC LIMIT 300',args).fetchall()
             if cited_ids:
                 q=','.join('?'*len(cited_ids))
-                rows=list(db.execute(f'SELECT record_id,call_start,duration_seconds,caller_person,callee_person FROM cdr WHERE record_id IN ({q})',list(cited_ids)).fetchall())+[x for x in rows if x['record_id'] not in cited_ids]
+                rows=list(db.execute(f'SELECT record_id,call_start,duration_seconds,caller_person,callee_person,caller_label,callee_label FROM cdr WHERE record_id IN ({q})',list(cited_ids)).fetchall())+[x for x in rows if x['record_id'] not in cited_ids]
         ents=entities()
         for row in rows:
-            call_records.append({'id':'FBI-CDR-'+row['record_id'],'call_start':row['call_start'],'duration_seconds':row['duration_seconds'],'caller':row['caller_person'],'caller_name':ents[row['caller_person']]['name'],'callee':row['callee_person'],'callee_name':ents[row['callee_person']]['name'],'cited':row['record_id'] in cited_ids})
+            call_records.append({'id':'FBI-CDR-'+row['record_id'],'call_start':row['call_start'],'duration_seconds':row['duration_seconds'],'caller':row['caller_person'],'caller_name':ents[row['caller_person']]['name'] if row['caller_person'] else row['caller_label'],'callee':row['callee_person'],'callee_name':ents[row['callee_person']]['name'] if row['callee_person'] else row['callee_label'],'caller_label':row['caller_label'],'callee_label':row['callee_label'],'cited':row['record_id'] in cited_ids})
     paragraphs=[]; mode='Composed from the graph facts'; model=None
     if facts and not r['ambiguous']:
         cfg=load_config(); provider,settings=brief_provider(cfg)
@@ -351,7 +351,7 @@ def brief(body:Question):
         paragraphs=paragraphs+[{'title':'Across organizations','text':f"This answer crosses organizational boundaries: {'; '.join(parts)}. Each organization is its own sub-graph; the search followed the relationship across and continued in the other graph.",'facts':sorted({h['fact_index'] for h in trail['hops']})}]
     related=[r for r in call_records if not r['cited']]
     if related and not any(f['predicate']=='called' for f in facts):
-        names_in=sorted({n for r in related for n in (r['caller_name'],r['callee_name'])})
+        names_in=sorted({r[k+'_name'] for r in related for k in ('caller','callee') if r[k]})
         dates=sorted(r['call_start'][:10] for r in related)
         total=max(total_related,len(related)); span=f'between {dates[0]} and {dates[-1]}' if dates[0]!=dates[-1] else f'on {dates[0]}'
         paragraphs=paragraphs+[{'title':'Partner call records','text':f'Separately, FBI call records (LES) hold {total} call{"s" if total!=1 else ""} {"among" if len(people)>1 else "involving"} the people connected to this answer{" in the years the question names" if years else ""}, {span}: {", ".join(names_in[:8])}{", and others" if len(names_in)>8 else ""}. {"The " + str(len(related)) + " most recent are" if total>len(related) else "They are"} listed under Call records.','facts':[],'citations':[{'cable':r['id'],'paragraph':0,'mark':'U//LES'} for r in related[:3]]}]
@@ -492,9 +492,10 @@ def cdr_record(record_id:str,persona:Persona='secret'):
     with connect() as db:r=db.execute('SELECT * FROM cdr WHERE record_id=?',(record_id.replace('FBI-CDR-',''),)).fetchone()
     if not r:raise HTTPException(404,'No such record')
     r=dict(r)
-    def side(label,person,window):
+    def side(label,person,basis):
         e=entities().get(person) if person else None
-        return {'label':label,'person':person,'name':e['name'] if e else None,'kind':e['kind'] if e else None,'window':json.loads(window) if window else None}
+        return {'label':label,'person':person,'name':e['name'] if e else None,'kind':e['kind'] if e else None,'basis':json.loads(basis) if basis else None,
+                'known_number':any(x['name']==label for x in entities().values() if x['kind']=='identifier')}
     return {'record_id':r['record_id'],'provider':r['provider'],'handling':marking.RESTRICTED,'call_start':r['call_start'],'duration_seconds':r['duration_seconds'],'call_type':r['call_type'],
             'caller':side(r['caller_label'],r['caller_person'],r['caller_window']),'callee':side(r['callee_label'],r['callee_person'],r['callee_window']),'synthetic':True}
 

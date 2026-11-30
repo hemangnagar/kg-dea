@@ -16,6 +16,7 @@ COPY . .
 RUN python -m scripts.demo world --seed 42 \
  && sha256sum -c artifacts/haiku-5000-results.zip.sha256 \
  && mkdir -p corpus && unzip -q artifacts/haiku-5000-results.zip -d corpus \
+ && python -m scripts.demo attribution \
  && python -m scripts.demo cdr \
  && rm -rf artifacts .git \
  && useradd --system --home /app --shell /usr/sbin/nologin inteldoc \

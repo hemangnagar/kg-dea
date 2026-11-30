@@ -38,8 +38,8 @@ chromium --app=http://127.0.0.1:8000
 | Check | Expected |
 |---|---|
 | `curl http://127.0.0.1:8000/api/health` | `{"status":"ok","validated":5000,...}` |
-| Top of the Investigate page, persona Law Enforcement Sensitive (LES) | 5,000 accessible cables, 958 connected entities, 15,041 distinct accessible facts (3,241 from cables plus the call edges) |
-| Same, persona Controlled Unclassified (CUI) | 5,000 cables, 784 entities, 2,256 facts |
+| Top of the Investigate page, persona Law Enforcement Sensitive (LES) | 5,142 accessible cables, 1,070 connected entities, 15,368 distinct accessible facts |
+| Same, persona Controlled Unclassified (CUI) | 5,142 cables, 784 entities, 2,256 facts |
 | The notice line under the search box | "Narratives by anthropic plus 51 hand-written" |
 | Click a citation chip in any answer | a dialog with the cable, the highlighted paragraph and handling marks |
 | Graph explorer tab | a network draws within two seconds |
@@ -142,13 +142,13 @@ Click the chip **Who did Yesenia Anzures Ibarra call in 2022?**
 
 Appears: 24 call relationships, each "A called B" with a date and an amber chip reading "FBI call record" with the mark LES.
 
-Say: "This is a second source from a second agency: a spreadsheet of call records, not a document. The numbers in it are labels that change hands. The graph resolved each one to the person who held it on the day of the call, and fused the result with the cable-derived graph, keeping the provenance separate: amber chips are partner records, green chips are cable paragraphs."
+Say: "This is a second source from a second agency: a spreadsheet of call records, not a document. It has numbers, times and durations, and no names. The graph ties a number to a person only where a cable reports that person using it, and keeps the provenance separate: amber chips are partner records, green chips are cable paragraphs."
 
 Click one amber chip.
 
-Appears: the record with its time and duration, and under Caller and Callee the label, the person it resolves to, and the dates that person held it.
+Appears: the record with its time and duration, and under each number either the person with the cable that reported them using it, or "unattributed".
 
-Say: "Same number, different holder a year earlier. Resolving by the window rather than by the number is what makes the fusion right." Close the dialog.
+Say: "The call record has no names. This name comes from a cable that reported this person using this number, and you can open it. Where nobody reported, the number stays a number." Close the dialog.
 
 Now click the chip **Who led Bruma del Cobre in 2021?** and open the first citation chip (a Treasury cable).
 
@@ -199,7 +199,7 @@ Say: "This is measured, not claimed. We know every relationship the world contai
 
 Point at the table: "Membership and ownership are the hardest edges, because they live only in LES paragraphs and appear in fewer cables."
 
-Scroll to the panel **Partner data: FBI call records**. Say: "Fourteen thousand synthetic records. Number-to-person resolution by the dated holder windows is right 99.9 percent of the time, including on the 8,700 records involving a number that changed hands; resolving every number to its first known holder would be right 76 percent of the time. The errors are numbers still used by a previous holder for a few weeks after a handover, which is in the data on purpose."
+Scroll to the panel **Partner data: FBI call records**. Say: "Fourteen thousand synthetic records between 180 known numbers. Call records carry no names, so a number is tied to a person only where a cable reports that person using it. Reporting covers 152 of the 180 numbers and attributes 77 percent of the parties; 96.6 percent of those attributions are right, and every wrong one is a number that had changed hands before the new user was reported. Half the records become person to person, and the rest stay partly or wholly number to number."
 
 Then say the honest sentence, because someone will ask otherwise: "These numbers describe a constrained setting. The planted facts are written as explicit sentences and the extractor is checked against the world's vocabulary. On real, unconstrained prose the numbers will be lower, and measuring that is the next phase."
 
@@ -233,7 +233,7 @@ Return to **Investigate**. Say: "Real document structure, questions keyword sear
 
 **Does it do free-text questions?** It recognizes entity names and aliases, places, years, and the words companies, corridors, members, owns and led. It is deterministic retrieval with two hops, not an LLM answering freely. That is a feature for an audience that needs every answer traceable.
 
-**Where did the call records come from?** Generated from the same fictional world, so every record has a known true caller and callee; that is what makes the resolution measurable. The file has the shape of a provider extract (time, duration, labels) with non-dialable labels and no cell-site data. In a real deployment the partner's file would be ingested through the same resolver against the agency's own identifier holdings.
+**Where did the call records come from, and how do you know who was calling?** Generated from the same fictional world, so every record has a known true caller and callee that the system never sees; that is what makes the attribution measurable. The system learns who uses a number only from cables, including 142 telephone-attribution reports written for that purpose. The file has the shape of a provider extract (time, duration, labels) with non-dialable labels and no cell-site data. In a real deployment the partner's file would be ingested through the same resolver against the agency's own identifier holdings.
 
 **Can it do link analysis on the calls?** It fuses them into the graph and shows them per person and per cable; frequency, community and pattern analysis are deliberately out of scope for this demo.
 

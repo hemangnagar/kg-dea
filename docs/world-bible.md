@@ -73,7 +73,7 @@ The expansion adds routine events to reach 500, sampled from the world rather th
 
 ## 5b. Partner data: FBI call records
 
-A second, structured source generated from the same world: 14,000 synthetic call records between phone labels, sampled around the events (including calls with the organization's boss in the week before) and among members of the same organization, plus 2,000 calls involving numbers the world does not know. A share of handed-over numbers is still used by the previous holder for a few weeks, so resolution has genuine errors. Records carry `U//LES` handling from FBI. Ingestion resolves labels through the holder windows and adds `called` edges (person → person, dated) with the record as provenance; the scorecard reports resolution accuracy against the generator's truth.
+A second, structured source generated from the same world: 14,000 synthetic call records between phone labels, sampled around the events and among members of the same organization. The records carry no names. A number is tied to a person only where a cable reports that person using it, including 142 telephone-attribution reports written for that purpose; unreported numbers stay numbers in the graph.
 
 ## 6. The knowledge graph
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 from inteldoc.world import expand, load_world, use_world_dir
 from inteldoc.pipeline import plan, run, score
 from inteldoc.settings import load_config
@@ -9,7 +10,7 @@ from inteldoc.store import use_dataset, data_root
 
 def main():
     parser=argparse.ArgumentParser(description='Reproducible fictional corpus, offline or model-assisted')
-    parser.add_argument('command',choices=['world','plan','generate','evaluate','build','cdr','neo4j'])
+    parser.add_argument('command',choices=['world','plan','generate','evaluate','build','attribution','cdr','neo4j'])
     parser.add_argument('--cdr-count',type=int,default=14000,help='Synthetic partner-agency call records to generate')
     parser.add_argument('--count',type=int,default=5000)
     parser.add_argument('--seed',type=int,default=42)
@@ -32,6 +33,10 @@ def main():
         if args.command in ['generate','build']:
             result=run(args.limit,args.retry_failed,cfg,args.workers)
             print(json.dumps(result));failed=result['failed']
+        if args.command=='attribution':
+            # Telephone-attribution cables: the shipped Haiku-written set when present, else written by the offline drafter.
+            from inteldoc import attribution
+            print(json.dumps(attribution.install() if attribution.ARCHIVE.exists() and not os.environ.get('INTELDOC_BUILD_OFFLINE')=='1' else attribution.build_offline()))
         if args.command=='cdr':
             from inteldoc import cdr
             print(json.dumps({**cdr.generate(args.seed,args.cdr_count),**cdr.ingest()}))
