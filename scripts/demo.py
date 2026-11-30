@@ -9,7 +9,7 @@ from inteldoc.store import use_dataset, data_root
 
 def main():
     parser=argparse.ArgumentParser(description='Reproducible fictional corpus, offline or model-assisted')
-    parser.add_argument('command',choices=['world','plan','generate','evaluate','build','cdr'])
+    parser.add_argument('command',choices=['world','plan','generate','evaluate','build','cdr','neo4j'])
     parser.add_argument('--cdr-count',type=int,default=14000,help='Synthetic partner-agency call records to generate')
     parser.add_argument('--count',type=int,default=5000)
     parser.add_argument('--seed',type=int,default=42)
@@ -35,6 +35,12 @@ def main():
         if args.command=='cdr':
             from inteldoc import cdr
             print(json.dumps({**cdr.generate(args.seed,args.cdr_count),**cdr.ingest()}))
+        if args.command=='neo4j':
+            # Load the served corpus into Neo4j (INTELDOC_NEO4J_URI/USER/PASSWORD). Safe to repeat: it replaces the graph.
+            from inteldoc import neo, marks, aliases, app as web
+            from inteldoc.store import connect
+            with connect() as db:rows=[dict(r) for r in db.execute('SELECT * FROM evidence')]
+            print(json.dumps(neo.load(web.world()['entities'],web.domain_of(),rows,marks.overrides(),aliases.by_entity())))
         if args.command in ['evaluate','build']:
             result=score();data_root().mkdir(parents=True,exist_ok=True)
             (data_root()/'scorecard.json').write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))

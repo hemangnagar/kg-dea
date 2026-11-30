@@ -15,7 +15,7 @@ from .xmlio import render
 from .settings import load_config
 from .providers import provider_from_config, BudgetExceeded
 from .llm import answer_question
-from . import auth, marks, narrate, aliases
+from . import auth, marks, narrate, aliases, neo
 import os
 import logging
 log=logging.getLogger('inteldoc')
@@ -130,6 +130,15 @@ def neighborhood(rows,ids,hops=2):
         selected=nxt; reached|={r[k] for r in nxt for k in ['subject','object']}
     return selected
 
+def graph_rows(persona,ids,hops,rows=None,**filters):
+    """Rows within `hops` of `ids`: from Neo4j when it is the graph store, else from the in-memory edge list.
+    `rows` is the already-filtered in-memory candidate set used for the fallback."""
+    if neo.ready():
+        try:return neo.neighborhood_rows(persona,ids,hops,**filters)
+        except Exception as e:
+            log.warning('neo4j: traversal failed (%s: %s); using the in-memory edge list',type(e).__name__,str(e)[:160]); neo.reset_state()
+    return neighborhood(rows if rows is not None else visible(persona),ids,hops)
+
 def compact(rows,limit=60):
     grouped={}
     for r in sorted(rows,key=lambda r:(r['date'],r['cable'],r['paragraph']),reverse=True):
@@ -193,7 +202,7 @@ def retrieve(body:Question):
         rows=[r for r in rows if (r['date']<=hi and (r['until_date']>lo if r['until_date'] else r['date']>=lo))]
     ents=entities()
     if ids:
-        selected=neighborhood(rows,ids,2)
+        selected=graph_rows(body.persona,ids,2,rows,**({'lo':lo,'hi':hi} if years else {}))
     else:
         tokens=set(re.findall(r'[a-z]{4,}',text))-{'what','which','show','with','from','about','does','have','that','were','their','when','where'}
         selected=[r for r in rows if any(t in (ents[r['subject']]['name']+' '+ents[r['object']]['name']+' '+r['predicate']).casefold() for t in tokens)]
@@ -345,6 +354,27 @@ def brief(body:Question):
     return {'question':body.question,'persona':body.persona,'summary':r['summary'],'paragraphs':paragraphs,'facts':facts,'entities':[public_entity(e['id']) for e in r['entities']],'related_entities':[public_entity(e['id']) for e in r['related_entities']],'ambiguous':r['ambiguous'],'trail':trail,
             'cables':cables,'call_records':call_records,'agencies':agencies,'mode':mode,'model':model,'remarked':len(marks.overrides())}
 
+def sync_neo(entity=None):
+    """Push the current re-marks (or one entity's aliases) to Neo4j so its traversals see them at once."""
+    if not neo.ready():return
+    try:
+        if entity:neo.set_aliases(entity,entities()[entity]['aliases'])
+        else:neo.apply_marks(marks.overrides())
+    except Exception as e:
+        log.warning('neo4j: override sync failed (%s: %s); falling back to the in-memory edge list',type(e).__name__,str(e)[:160]); neo.disable()
+
+class CypherQuery(BaseModel):
+    query:str=Field(min_length=1,max_length=4000)
+    persona:Persona='secret'
+
+@app.post('/api/cypher')
+def cypher(body:CypherQuery):
+    """Developer console: one read-only Cypher statement against the graph store."""
+    if body.persona!='secret':raise HTTPException(403,'The Cypher console reads the whole graph and is available to the Secret // NOFORN persona only')
+    if not neo.ready():raise HTTPException(503,'Neo4j is not the graph store on this server')
+    try:return neo.console(body.query)
+    except Exception as e:raise HTTPException(400,f'{type(e).__name__}: {str(e)[:500]}')
+
 class MarkChange(BaseModel):
     cable:str=Field(min_length=1,max_length=80)
     paragraph:int=Field(ge=1,le=50)
@@ -359,7 +389,7 @@ def set_mark(body:MarkChange):
     if body.persona!='secret':raise HTTPException(403,'Only the Secret // NOFORN persona may change portion marks in this demo')
     try:classification,controls=marks.set_mark(body.cable,body.paragraph,body.classification)
     except KeyError:raise HTTPException(404,'No such paragraph')
-    BRIEFS.clear(); bump_version()
+    BRIEFS.clear(); bump_version(); sync_neo()
     return {'cable':body.cable,'paragraph':body.paragraph,'mark':marks.mark_text(classification,controls),'overrides':marks.listing()}
 
 class AliasChange(BaseModel):
@@ -383,26 +413,26 @@ def add_alias(body:AliasChange):
     if body.entity not in allowed_ids(body.persona):raise HTTPException(404,'No accessible entity')
     try:alias=aliases.add(body.entity,body.alias)
     except ValueError as e:raise HTTPException(422,str(e))
-    BRIEFS.clear(); bump_version()
+    BRIEFS.clear(); bump_version(); sync_neo(body.entity)
     return entity_card(body.entity,body.persona)
 
 @app.delete('/api/aliases')
 def remove_alias(entity:str,alias:str,persona:Persona='secret'):
     if entity not in base_entities():raise HTTPException(404,'No such entity')
-    aliases.remove(entity,alias); BRIEFS.clear(); bump_version()
+    aliases.remove(entity,alias); BRIEFS.clear(); bump_version(); sync_neo(entity)
     return entity_card(entity,persona)
 
 @app.delete('/api/marks')
 def reset_marks(persona:Persona='secret'):
     if persona!='secret':raise HTTPException(403,'Only the Secret // NOFORN persona may change portion marks in this demo')
-    marks.clear(); BRIEFS.clear(); bump_version()
+    marks.clear(); BRIEFS.clear(); bump_version(); sync_neo()
     return {'overrides':[]}
 
 @app.get('/api/graph/{id}')
 def graph(id:str,persona:Persona='secret'):
     rows=visible(persona); allowed=allowed_ids(persona)
     if id not in allowed:raise HTTPException(404,'No accessible entity')
-    facts=compact(neighborhood(rows,[id],1),40)
+    facts=compact(graph_rows(persona,[id],1,rows),40)
     ids={r[k] for r in facts for k in ['subject','object']}|{id}
     return {'nodes':[public_entity(i) for i in sorted(ids)],'edges':facts,'center':id,'truncated':len(facts)==40}
 
@@ -482,7 +512,9 @@ def runtime():
         row=db.execute("SELECT value FROM metadata WHERE key='generation_settings'").fetchone()
         authored=db.execute("SELECT count(*) FROM cables WHERE state='validated' AND record LIKE '%\"authored\":true%'").fetchone()[0]
     generated=json.loads(row[0]) if row else {}
-    return {'query_provider':cfg.get('query_provider','offline'),
+    store_info=neo.info()
+    return {'graph_store':f"Neo4j {store_info['version']} ({store_info['edition']})" if store_info else 'SQLite edge list, in memory','neo4j':store_info,
+            'query_provider':cfg.get('query_provider','offline'),
             'narrative_provider':generated.get('provider') or cfg.get('provider','offline'),
             'extraction':generated.get('extraction') or cfg.get('extraction','deterministic'),
             'authored':authored>0 or bool(cfg.get('narratives_dir')),'authored_count':authored,
@@ -519,7 +551,13 @@ def explore_graph(persona:Persona='secret',center:str='',hops:int=1,predicates:s
     centers=[c for c in center.split(',') if c] if center else [e['id'] for e in entities().values() if e['kind']=='organization']
     centers=[c for c in centers if c in allowed]
     if center and not centers:raise HTTPException(404,'No accessible entity')
-    selected=neighborhood(rows,centers,hops) if centers else rows
+    if centers:
+        preds={x for x in predicates.split(',') if x}
+        for group,members in PREDICATE_GROUPS.items():
+            if group in preds:preds|=set(members)
+        window={'lo':f'{year_from or 2010}-01-01','hi':f'{year_to or 2027}-12-31'} if (year_from or year_to) else {}
+        selected=graph_rows(persona,centers,hops,rows,predicates=preds or None,agencies={x for x in agencies.split(',') if x} or None,kinds={x for x in kinds.split(',') if x} or None,**window)
+    else:selected=rows
     if not selected and not center:selected=rows;touching_fallback=True  # e.g. calls never touch an organization: show the most-cited edges instead
     facts=compact(selected,10**6)
     touching=set(centers)
