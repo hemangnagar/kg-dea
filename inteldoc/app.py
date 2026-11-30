@@ -163,8 +163,16 @@ def compact(rows,limit=60):
         if len(item['citations'])<3 and citation not in item['citations']:item['citations'].append(citation)
     return list(grouped.values())[:limit]
 
+def build_id():
+    """Changes whenever the served page or the API code changes; an open tab compares it and reloads itself."""
+    import hashlib
+    here=Path(__file__).parent
+    return hashlib.sha256(b''.join((here/f).read_bytes() for f in ['static/index.html','app.py','cdr.py','marking.py'])).hexdigest()[:12]
+BUILD=build_id()
+
 @app.get('/',response_class=HTMLResponse)
-def home():return (Path(__file__).parent/'static/index.html').read_text()  # package-relative, independent of the data ROOT
+def home():  # package-relative, independent of the data ROOT
+    return HTMLResponse((Path(__file__).parent/'static/index.html').read_text().replace('__BUILD__',BUILD),headers={'Cache-Control':'no-store'})
 
 @app.get('/api/health')
 def health():
@@ -532,7 +540,7 @@ def runtime():
         authored=db.execute("SELECT count(*) FROM cables WHERE state='validated' AND record LIKE '%\"authored\":true%'").fetchone()[0]
     generated=json.loads(row[0]) if row else {}
     store_info=neo.info()
-    return {'personas':marking.PERSONAS,'graph_store':f"Neo4j {store_info['version']} ({store_info['edition']})" if store_info else 'SQLite edge list, in memory','neo4j':store_info,
+    return {'build':BUILD,'personas':marking.PERSONAS,'graph_store':f"Neo4j {store_info['version']} ({store_info['edition']})" if store_info else 'SQLite edge list, in memory','neo4j':store_info,
             'query_provider':cfg.get('query_provider','offline'),
             'narrative_provider':generated.get('provider') or cfg.get('provider','offline'),
             'extraction':generated.get('extraction') or cfg.get('extraction','deterministic'),
