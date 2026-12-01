@@ -2,9 +2,9 @@
 
 Eight short stories to test and present the workbench. Each one uses a different part of the system and every name, date and count below was checked against the published corpus. Run them in order the first time; after that, pick the ones that fit the audience.
 
-Site: https://knowledgegraph1.eastus.cloudapp.azure.com/ · user `demo`. Set the header to **Developer view** when you want citations and raw data on screen, **Analyst view** when you want prose only. Persona **Law Enforcement Sensitive (LES)** unless a step says otherwise. All names are fictional; only the geography is real.
+Site: https://knowledgegraph1.eastus.cloudapp.azure.com/ · user `demo`. Set the header to **Developer view** when you want citations and raw data on screen, **Analyst view** when you want prose only. Persona **Unclassified** unless a step says otherwise. All names are fictional; only the geography is real.
 
-Handling labels: the workbench runs in an unclassified environment and shows two access levels, **LES** (Law Enforcement Sensitive) and **CUI** (Controlled Unclassified Information), plus **U** for paragraphs with no caveat. The **Access** selector in the header switches between a user with LES access and one with CUI only.
+Access levels: the workbench runs in an unclassified environment and shows two levels, **Unclassified** (the fuller set, for cleared users) and **Public**. The **Access** selector in the header switches between them. Partner call records are Unclassified.
 
 ---
 
@@ -14,8 +14,8 @@ Handling labels: the workbench runs in an unclassified environment and shows two
 
 1. Workspace, Developer view. Ask **Who led Bruma del Cobre in 2012?** The brief names Rogelio Anzures Tapia, the founder, known on the docks as El Portuario.
 2. Ask **Who led Bruma del Cobre in 2018?** Now it is Damián Olivares Rendón, who took over when Anzures was arrested in Operation Marea Baja on 2014-08-02. The brief notes that cables disagree on the exact start date; that disagreement is planted on purpose and the graph keeps every version with its citation.
-3. Ask **Who led Bruma del Cobre in 2021?** Exactly one relationship: Yesenia Anzures Ibarra, from 2020-02-27, the day Olivares was killed. Three Treasury citations, all LES.
-4. Switch the persona to **Controlled Unclassified (CUI)**. The same question returns nothing, and the stats drop from 1,070 entities to 784. Her leadership exists only in LES paragraphs.
+3. Ask **Who led Bruma del Cobre in 2021?** Exactly one relationship: Yesenia Anzures Ibarra, from 2020-02-27, the day Olivares was killed. Three Treasury citations, all Unclassified.
+4. Switch the persona to **Public**. The same question returns nothing, and the stats drop from 1,070 entities to 784. Her leadership exists only in Unclassified paragraphs.
 5. Switch back. Click **Investigate** in the left menu, ask the 2021 question again, and click **Timeline** on the right panel to see the three leadership windows end to end.
 
 Say: "Leadership is a window, not a fact. The question names a year and the graph finds the window that contains it."
@@ -27,18 +27,18 @@ Say: "Leadership is a window, not a fact. The question names a year and the grap
 1. Workspace. Ask **Which companies connect to Bruma del Cobre?** Twenty-four relationships: eight companies tied to the organization through sanctions designations, shipments, seizures and payments. No cable states "company X is connected to Bruma del Cobre"; the graph walked organization to event to company.
 2. Click **Source cables (66)**: the cables behind the text, each with a link to its PUBS XML. Click **Graph facts (24)** to see the raw relationships. Click **Call records**: the 300 most recent calls among the people behind these companies.
 3. Ask **Who owns Transportes Cerro Pardo?** Three relationships: Saúl Berumen Ledesma, called El Notario, is the real owner; Carolina Medrano Siller is the registered nominee, and the cables disagree on the dates. Say: "Owner and front are two different edges, and the brief says which is which."
-4. Switch to **Controlled Unclassified (CUI)** and ask it again: nothing. Ownership structure is LES-only reporting.
+4. Switch to **Public** and ask it again: nothing. Ownership structure is Unclassified-only reporting.
 
 ## 3. Call records: numbers first, people only where reporting says so
 
 **What it shows:** partner data from a second agency, and how a number gets tied to a person. A call record has two numbers, a time and a duration. It has no names. The workbench attributes a number to a person only when a cable reports that person using it, and shows the cable.
 
-1. LES access, Workspace, Developer view. Ask **Who did Yesenia Anzures Ibarra call in 2022?** Twenty-four relationships from FBI call records marked LES. Twenty-one are person to person; three involve "the number DEMO-TEL-…, which no reporting ties to a person". Nicanor Abundis Fregoso is her most frequent contact.
+1. Unclassified access, Workspace, Developer view. Ask **Who did Yesenia Anzures Ibarra call in 2022?** Twenty-four relationships from FBI call records marked Unclassified. Twenty-one are person to person; three involve "the number DEMO-TEL-…, which no reporting ties to a person". Nicanor Abundis Fregoso is her most frequent contact.
 2. Click **Call records (55)** and open any row. Under each number the record shows either the person and the reason, for example "Attributed by reporting: [DEA-005026-IIR-24 §2] reported this person using the number on 2024-02-25, 364 days before the call", or "unattributed: no cable reports who was using this number at the time". Click the bracketed cable: it is a telephone-attribution report, written like the rest of the corpus, with the sentence that names the number highlighted.
 3. The same number, two people. Open **Cypher console** and click **Who was reported using a number**. DEMO-TEL-00057 was reported in Fermín Loera Arriaga's hands from 2012-09-13 through 2013, and in Fabiola Magallanes Ornelas's on 2015-07-12. A call on that number in 2012 is attributed to him, one in 2016 to her, and one in 2014 to him still, because nobody had yet reported the change. That last case is the honest error.
 4. Open **Extraction scorecard** and scroll to **Partner data**. 14,000 records between 180 known numbers. Reporting covers 152 of the 180. It attributes 77 percent of the parties, and 96.6 percent of those attributions are right. Every one of the 683 wrong ones is a number that had changed hands before the new user was reported. Half the records become person to person, 41 percent person to number, 8 percent stay number to number.
 5. Ask **Who led Bruma del Cobre in 2021?** and click the first citation, a Treasury cable. Above the paragraphs an amber box reads: 3 calls between Yesenia Anzures Ibarra and Nicanor Abundis Fregoso between 2022-05-05 and 2022-05-13, the week before the event the cable reports. Say: "Nobody read the spreadsheet against the cable. The graph did."
-6. Switch to **Controlled Unclassified (CUI)**: the call question returns nothing and the amber box is gone. Partner call records and the reporting that attributes them are LES.
+6. Switch to **Public**: the call question returns nothing and the amber box is gone. Partner call records and the reporting that attributes them are Unclassified.
 
 Say: "The call data gives us numbers, not names. A name appears only where an agency reported who was using that number, and you can open the report. Where nobody reported, the graph keeps the number as a number. We measured how often the attribution is right, and where it goes wrong."
 
@@ -46,7 +46,7 @@ Say: "The call data gives us numbers, not names. A name appears only where an ag
 
 **What it shows:** each organization is its own sub-graph, and the search follows a relationship across the boundary.
 
-1. LES access, Workspace. Ask **Who did Benito Sarabia Olguín call in 2016?** The strip above the brief reads "Graphs touched: Círculo del Valle Quieto, Pacto del Faro Gris" and "Hops across": eight calls from Pacto del Faro Gris into Círculo del Valle Quieto and seven the other way. The last paragraph, "Across organizations", explains the hop with an example call.
+1. Unclassified access, Workspace. Ask **Who did Benito Sarabia Olguín call in 2016?** The strip above the brief reads "Graphs touched: Círculo del Valle Quieto, Pacto del Faro Gris" and "Hops across": eight calls from Pacto del Faro Gris into Círculo del Valle Quieto and seven the other way. The last paragraph, "Across organizations", explains the hop with an example call.
 2. Ask **Who did Lorena Mijares Ocampo call in 2016?** The same boundary from the other side. Some of her calls go to numbers no reporting has attributed; those stay numbers and belong to no organization's graph until someone reports on them.
 3. Ask **What happened in Reynosa in 2020?** Six relationships, and the strip shows the two organizations meeting at one event, with hops via "linked to" and "participated in".
 4. Open **Graph explorer**, set **Color by** to **organization**, type **Lorena Mijares Ocampo** in Center, choose **Calls**, and set Hops to 2. Orange nodes are her organization, blue are the other; the dashed call edges cross between them. Hover any edge for its dates and citations.
@@ -76,9 +76,9 @@ Say: "Two organizations, two graphs. The question started in one, a call record 
 
 **What it shows:** access follows the mark on the paragraph, and the graph re-filters immediately.
 
-1. LES access, Developer view. Ask **Who led Bruma del Cobre in 2021?** and open the first citation chip.
-2. On the highlighted paragraph, change the selector from **LES** to **CUI**. The paragraph gets a "re-marked at runtime" badge and the question re-runs.
-3. Switch the persona to **Controlled Unclassified (CUI)**. The leadership answer now appears for this user, cited to that one paragraph.
+1. Unclassified access, Developer view. Ask **Who led Bruma del Cobre in 2021?** and open the first citation chip.
+2. On the highlighted paragraph, change the selector from **Unclassified** to **Public**. The paragraph gets a "re-marked at runtime" badge and the question re-runs.
+3. Switch the persona to **Public**. The leadership answer now appears for this user, cited to that one paragraph.
 4. Switch back, click **Re-marked paragraphs**, and click **Reset all to the published marks**. Say: "The corpus was never rewritten. Access is decided per paragraph, every time, from the mark it carries now."
 
 ## 8. Audit the machine
@@ -94,7 +94,7 @@ Say: "Two organizations, two graphs. The question started in one, a call record 
 
 **What it shows:** the graph lives in Neo4j, and a developer can ask it anything in Cypher.
 
-1. Developer view, LES access. The left panel's status reads "Neo4j 5.x (community)". Click **Cypher console**.
+1. Developer view, Unclassified access. The left panel's status reads "Neo4j 5.x (community)". Click **Cypher console**.
 2. Click **Leaders of an organization**: three rows, the same succession as scenario 1, with citation counts.
 3. Click **Calls across organizations**: attributed call volumes between each pair of organization graphs, the aggregate behind scenario 4. Click **Calls by who could be attributed**: 7,162 person to person, about 4,200 between a person and a number, 622 number to number.
 4. Click **Shortest path between two people**: Yesenia Anzures Ibarra → Fermín Loera Arriaga → Ramona Ruvalcaba Ponce → Lorena Mijares Ocampo, three hops across two organizations.

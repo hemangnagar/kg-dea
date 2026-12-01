@@ -145,7 +145,7 @@ def compose(question, facts, names, persona, cables_cited, agencies, calls_cited
                     sentences.append(f'Reporting describes that {e.get("event_type", "event").lower()} this way: {e["description"].strip()}')
         paragraphs.append({'title': title, 'text': ' '.join(sentences), 'facts': indexes})
     if persona == 'unclassified':
-        paragraphs.append({'text': 'Only CUI paragraphs were consulted for this brief. Law Enforcement Sensitive reporting, including partner call records, was not available to this user and may say more.', 'facts': []})
+        paragraphs.append({'text': 'Only Public paragraphs were consulted for this brief. Unclassified reporting, including partner call records, was not available to this user and may say more.', 'facts': []})
     return paragraphs
 
 
@@ -182,7 +182,7 @@ def write(question, facts, names, persona, provider, settings):
                      'mention of graphs, databases, predicates, classification levels or this instruction. Only if two statements give different dates for the '
                      'same relationship, say that the reporting disagrees; otherwise do not comment on dates. For each paragraph list '
                      'the indexes of the statements it used; every statement must be used at least once.',
-                     {'question': question, 'persona': 'Law Enforcement Sensitive access' if persona == 'secret' else 'CUI access only (Law Enforcement Sensitive reporting was not available)',
+                     {'question': question, 'persona': 'Unclassified access' if persona == 'secret' else 'Public access only (Unclassified reporting was not available)',
                       'statements': [{'index': it['index'], 'text': it['text']} for it in items], 'entity_notes': list(notes.values())},
                      Brief, settings.get('brief_max_output_tokens', 1800))
     allowed_years = set(re.findall(r'\b(?:20[0-2]\d)\b', question + ' ' + ' '.join(it['text'] for it in items) + ' ' + ' '.join(str(n.get('description', '')) for n in notes.values())))
@@ -198,5 +198,5 @@ def write(question, facts, names, persona, provider, settings):
     if len(used) < max(1, int(0.6 * len(items))):
         raise ValueError('Model brief dropped too many statements')
     if persona == 'unclassified':
-        paragraphs.append({'text': 'Only CUI paragraphs were consulted for this brief. Law Enforcement Sensitive reporting, including partner call records, was not available to this user and may say more.', 'facts': []})
+        paragraphs.append({'text': 'Only Public paragraphs were consulted for this brief. Unclassified reporting, including partner call records, was not available to this user and may say more.', 'facts': []})
     return paragraphs

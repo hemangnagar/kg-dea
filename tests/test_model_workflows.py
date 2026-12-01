@@ -147,7 +147,7 @@ def test_query_model_citations_and_persona_isolation(model_demo):
     sent = calls[-1]['evidence']
     for e in sent:
         f = public.json()['facts'][e['fact_index']]
-        assert all(c['mark'] in ('U','CUI') for c in f['citations'])
+        assert all(c['mark'] == 'Public' for c in f['citations'])
         assert e['source_text']
 
 
