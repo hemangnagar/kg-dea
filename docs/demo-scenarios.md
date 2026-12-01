@@ -1,115 +1,158 @@
 # Demo scenarios
 
-Eight short stories to test and present the workbench. Each one uses a different part of the system and every name, date and count below was checked against the published corpus. Run them in order the first time; after that, pick the ones that fit the audience.
+Nine short stories to test and present the workbench. Every step below was run in a browser against the live site on 2026-12-01, and the names, dates and counts are what the site returned.
 
-Site: https://knowledgegraph1.eastus.cloudapp.azure.com/ · user `demo`. Set the header to **Developer view** when you want citations and raw data on screen, **Analyst view** when you want prose only. Persona **Unclassified** unless a step says otherwise. All names are fictional; only the geography is real.
+Site: https://knowledgegraph1.eastus.cloudapp.azure.com/ · user `demo`. All names are fictional; only the geography is real.
 
-Access levels: the workbench runs in an unclassified environment and shows two levels, **Unclassified** (the fuller set, for cleared users) and **Public**. The **Access** selector in the header switches between them. Partner call records are Unclassified.
+## Before you start
+
+1. **Set View to Developer view.** The site opens in Analyst view, which shows only the Workspace and the Graph explorer and hides citations and raw-data buttons. Most steps below need Developer view. Scenario 10 at the end is the Analyst-view version.
+2. **Set Access to Unclassified.** There are two access levels: **Unclassified**, the fuller set for cleared users, and **Public**. Steps say when to switch.
+3. **Check for leftovers.** In the Workspace, click **Re-marked paragraphs**. If anything is listed, click **Reset all to the published marks**. Leftover re-marks change the answers in scenarios 1, 2 and 7.
+4. **Brief wording varies.** The Workspace brief is written by a language model from the graph's facts, so its sentences differ from run to run. The facts, dates, counts and citations do not. Check those, not the phrasing.
+
+Expected starting numbers on the Investigate page: 5,142 cables, 1,070 entities and 15,368 facts at Unclassified; 5,142 cables, 784 entities and 2,256 facts at Public.
 
 ---
 
 ## 1. Succession at the top
 
-**What it shows:** time-aware answers, the same question answered differently per year, and the persona filter.
+**What it shows:** time-aware answers, and the access filter.
 
-1. Workspace, Developer view. Ask **Who led Bruma del Cobre in 2012?** The brief names Rogelio Anzures Tapia, the founder, known on the docks as El Portuario.
-2. Ask **Who led Bruma del Cobre in 2018?** Now it is Damián Olivares Rendón, who took over when Anzures was arrested in Operation Marea Baja on 2014-08-02. The brief notes that cables disagree on the exact start date; that disagreement is planted on purpose and the graph keeps every version with its citation.
-3. Ask **Who led Bruma del Cobre in 2021?** Exactly one relationship: Yesenia Anzures Ibarra, from 2020-02-27, the day Olivares was killed. Three Treasury citations, all Unclassified.
-4. Switch the persona to **Public**. The same question returns nothing, and the stats drop from 1,070 entities to 784. Her leadership exists only in Unclassified paragraphs.
-5. Switch back. Click **Investigate** in the left menu, ask the 2021 question again, and click **Timeline** on the right panel to see the three leadership windows end to end.
+1. Workspace. Ask **Who led Bruma del Cobre in 2012?** Label: "11 relationships · 13 cables". The brief names Rogelio Anzures Tapia, also known as El Portuario, leading from 2010-03-14 until 2014-08-02. It also says the cables disagree on his start date. That disagreement is planted on purpose and every version keeps its citation.
+2. Ask **Who led Bruma del Cobre in 2018?** Label: "9 relationships · 11 cables". Now it is Damián Olivares Rendón, from August 2014 until 2020-02-27.
+3. Ask **Who led Bruma del Cobre in 2021?** Label: "1 relationships · 3 cables · 42 call records". Yesenia Anzures Ibarra, from 2020-02-27 and still leading. The citations are three Treasury cables, all marked Unclassified.
+4. Switch Access to **Public**. The same question now reads "No supported relationships were found" and the label says "Nothing accessible". Her leadership is stated only in Unclassified paragraphs.
+5. Switch back to **Unclassified**. Click **Investigate**, ask the 2021 question again, and click **Timeline** on the right panel. It lists the organization's structural history in date order: members, the leadership of Olivares Rendón and then Anzures Ibarra, alliances, and corridor control up to the Nogales crossing in 2022.
 
 Say: "Leadership is a window, not a fact. The question names a year and the graph finds the window that contains it."
 
 ## 2. Follow the money
 
-**What it shows:** two-hop reasoning, nominee ownership, sanctions, and the raw-data buttons.
+**What it shows:** two-hop reasoning, owner versus front, and the raw data behind an answer.
 
-1. Workspace. Ask **Which companies connect to Bruma del Cobre?** Twenty-four relationships: eight companies tied to the organization through sanctions designations, shipments, seizures and payments. No cable states "company X is connected to Bruma del Cobre"; the graph walked organization to event to company.
-2. Click **Source cables (66)**: the cables behind the text, each with a link to its PUBS XML. Click **Graph facts (24)** to see the raw relationships. Click **Call records**: the 300 most recent calls among the people behind these companies.
-3. Ask **Who owns Transportes Cerro Pardo?** Three relationships: Saúl Berumen Ledesma, called El Notario, is the real owner; Carolina Medrano Siller is the registered nominee, and the cables disagree on the dates. Say: "Owner and front are two different edges, and the brief says which is which."
-4. Switch to **Public** and ask it again: nothing. Ownership structure is Unclassified-only reporting.
+1. Workspace. Ask **Which companies connect to Bruma del Cobre?** Label: "24 relationships · 66 cables · 300 call records". The brief names eight companies: Transportes Cerro Pardo, Cambios del Pacífico Norte, Hotel Marejada, Agroexportadora Luna Blanca, Frutas del Valle Hondo, Autotransportes Cumbre Clara, Autotransportes Manantial Pardo and Hospedaje Las Dunas. They connect through sanctions designations, shipments, seizures and payments. No cable says "company X is connected to Bruma del Cobre"; the graph walked from the organization to its events to the companies.
+2. Click **Source cables (66)**: a table of the cables behind the text, each row opening the cable, each with a PUBS XML link.
+3. Click **Graph facts (24)**: the raw relationships, of three kinds: supported, designated in, owns.
+4. Click **Call records (300)**: the 300 most recent of 851 calls among the people behind these companies.
+5. Ask **Who owns Transportes Cerro Pardo?** Label: "3 relationships · 5 cables · 4 call records". Saúl Berumen Ledesma, known as El Notario, is the owner. Carolina Medrano Siller, known as La Licenciada, is the registered owner fronting for him.
+6. Switch Access to **Public** and ask it again: "Nothing accessible". Ownership is Unclassified reporting. Switch back.
+
+Say: "Owner and front are two different relationships, and the brief says which is which."
 
 ## 3. Call records: numbers first, people only where reporting says so
 
-**What it shows:** partner data from a second agency, and how a number gets tied to a person. A call record has two numbers, a time and a duration. It has no names. The workbench attributes a number to a person only when a cable reports that person using it, and shows the cable.
+**What it shows:** partner data from a second agency. A call record has two numbers, a time and a duration, and no names. The workbench ties a number to a person only when a cable reports that person using it, and it shows you the cable.
 
-1. Unclassified access, Workspace, Developer view. Ask **Who did Yesenia Anzures Ibarra call in 2022?** Twenty-four relationships from FBI call records marked Unclassified. Twenty-one are person to person; three involve "the number DEMO-TEL-…, which no reporting ties to a person". Nicanor Abundis Fregoso is her most frequent contact.
-2. Click **Call records (55)** and open any row. Under each number the record shows either the person and the reason, for example "Attributed by reporting: [DEA-005026-IIR-24 §2] reported this person using the number on 2024-02-25, 364 days before the call", or "unattributed: no cable reports who was using this number at the time". Click the bracketed cable: it is a telephone-attribution report, written like the rest of the corpus, with the sentence that names the number highlighted.
-3. The same number, two people. Open **Cypher console** and click **Who was reported using a number**. DEMO-TEL-00057 was reported in Fermín Loera Arriaga's hands from 2012-09-13 through 2013, and in Fabiola Magallanes Ornelas's on 2015-07-12. A call on that number in 2012 is attributed to him, one in 2016 to her, and one in 2014 to him still, because nobody had yet reported the change. That last case is the honest error.
-4. Open **Extraction scorecard** and scroll to **Partner data**. 14,000 records between 180 known numbers. Reporting covers 152 of the 180. It attributes 77 percent of the parties, and 96.6 percent of those attributions are right. Every one of the 683 wrong ones is a number that had changed hands before the new user was reported. Half the records become person to person, 41 percent person to number, 8 percent stay number to number.
-5. Ask **Who led Bruma del Cobre in 2021?** and click the first citation, a Treasury cable. Above the paragraphs an amber box reads: 3 calls between Yesenia Anzures Ibarra and Nicanor Abundis Fregoso between 2022-05-05 and 2022-05-13, the week before the event the cable reports. Say: "Nobody read the spreadsheet against the cable. The graph did."
-6. Switch to **Public**: the call question returns nothing and the amber box is gone. Partner call records and the reporting that attributes them are Unclassified.
+1. Workspace. Ask **Who did Yesenia Anzures Ibarra call in 2022?** Label: "24 relationships · 0 cables · 55 call records". Her most frequent contacts are Nicanor Abundis Fregoso and Gerardo Gamboa Nájera. The brief also mentions "the number DEMO-TEL-00011, which no reporting ties to a person".
+2. Click **Call records (55)**. The 24 cited records come first. Open record **001497**: the calling number DEMO-TEL-00059 is attributed to Yesenia Anzures Ibarra because cable TREASURY-001927-IIR-22 reported her using it one day before the call. The called number DEMO-TEL-00149 is attributed to Nicanor Abundis Fregoso by cable HSI-005021-IIR-21, 435 days before the call.
+3. Click the bracketed cable in that dialog. The cable opens with the sentence naming the number highlighted. HSI-005021-IIR-21 is one of 142 telephone-attribution reports written for this purpose.
+4. Go back to **Call records** and open record **005595**. The calling number DEMO-TEL-00011 reads "unattributed: no cable reports who was using this number at the time, so it stays a number in the graph".
+5. The same number, two people. Open **Cypher console** and click **Who was reported using a number**. Twelve rows: DEMO-TEL-00057 was reported in Fermín Loera Arriaga's hands eleven times between 2012-09-13 and 2013-12-05, and in Fabiola Magallanes Ornelas's once, on 2015-07-12. A call on that number in 2014 is still attributed to him, because nobody had yet reported the change. That is the honest error.
+6. Open **Extraction scorecard** and scroll to **Partner data**. 14,000 records between 180 known numbers. Reporting covers 152 of the 180. It attributes 77 percent of the parties, and 96.6 percent of those attributions are right. 51 percent of records become person to person.
+7. Workspace. Ask **Who led Bruma del Cobre in 2021?** and click the first citation, TREASURY-004933-IIR-22. Above the paragraphs an amber box reads: 3 calls between Yesenia Anzures Ibarra and Nicanor Abundis Fregoso from 2022-05-05 to 2022-05-13.
+8. Switch Access to **Public** and ask the call question from step 1: "Nothing accessible". Switch back.
 
 Say: "The call data gives us numbers, not names. A name appears only where an agency reported who was using that number, and you can open the report. Where nobody reported, the graph keeps the number as a number. We measured how often the attribution is right, and where it goes wrong."
 
 ## 4. Crossing from one organization's graph into another
 
-**What it shows:** each organization is its own sub-graph, and the search follows a relationship across the boundary.
+**What it shows:** each organization is its own sub-graph, and a search follows a relationship across the boundary.
 
-1. Unclassified access, Workspace. Ask **Who did Benito Sarabia Olguín call in 2016?** The strip above the brief reads "Graphs touched: Círculo del Valle Quieto, Pacto del Faro Gris" and "Hops across": eight calls from Pacto del Faro Gris into Círculo del Valle Quieto and seven the other way. The last paragraph, "Across organizations", explains the hop with an example call.
-2. Ask **Who did Lorena Mijares Ocampo call in 2016?** The same boundary from the other side. Some of her calls go to numbers no reporting has attributed; those stay numbers and belong to no organization's graph until someone reports on them.
-3. Ask **What happened in Reynosa in 2020?** Six relationships, and the strip shows the two organizations meeting at one event, with hops via "linked to" and "participated in".
-4. Open **Graph explorer**, set **Color by** to **organization**, type **Lorena Mijares Ocampo** in Center, choose **Calls**, and set Hops to 2. Orange nodes are her organization, blue are the other; the dashed call edges cross between them. Hover any edge for its dates and citations.
+1. Workspace. Ask **Who did Benito Sarabia Olguín call in 2016?** Label: "24 relationships · 0 cables · 122 call records". The strip above the brief reads "Graphs touched: Círculo del Valle Quieto, Pacto del Faro Gris". Under "Hops across" it lists eight calls from Pacto del Faro Gris into Círculo del Valle Quieto and seven the other way, with an example call for each. The brief ends with an "Across organizations" paragraph.
+2. Ask **Who did Lorena Mijares Ocampo call in 2016?** Label: "24 relationships · 0 cables · 116 call records". The same boundary from the other side: one hop, her call to Benito Sarabia Olguín on 2016-12-09. Some of her calls go to numbers nobody has reported on, DEMO-TEL-00217 and DEMO-TEL-00107; those belong to no organization's graph.
+3. Ask **What happened in Reynosa in 2020?** Label: "6 relationships · 6 cables · 3 call records". The event is the Defection of Joel Pedraza on 2020-01-10. The strip shows two hops from Pacto del Faro Gris into Círculo del Valle Quieto, one via "linked to" and one via "participated in".
+4. Open **Graph explorer**. Set **Color by** to **organization**, type **Benito Sarabia Olguín** in Center and press Enter, then click **Calls**. Label: "41 nodes · 300 of 546 edges". Blue and orange nodes are the two organizations; grey nodes are unattributed phone numbers. Hover an edge between a blue and an orange node: the tooltip names both people, the date, the citation count and the agency. Click the edge: the Selection panel lists it with its FBI record chips.
 
 Say: "Two organizations, two graphs. The question started in one, a call record crossed into the other, and the search kept going there. Every hop is listed."
 
 ## 5. The same nickname, two people
 
-**What it shows:** alias resolution, deliberate traps, and the analyst teaching the graph a new name.
+**What it shows:** alias resolution, the deliberate traps, and an analyst teaching the graph a new name.
 
-1. Workspace. Ask **Who is El Relojero?** The graph refuses to guess: it offers Fermín Loera Arriaga and Rubén Montes Galindo. Pick Loera: his relationships appear, including his move from one organization to another with dated membership windows.
-2. Ask **Who is El Portuario?** Also two people, Rogelio Anzures Tapia and Damián Olivares Rendón: the nickname was inherited when the first boss fell. Ask **Who is La Doctora?** One person, Yesenia Anzures Ibarra, resolved immediately because the alias is unique.
-3. Click her name in the "In this answer" row under the brief. The entity card shows her organization's graph, her three published aliases, and a box for a new one. Type **The Doctor** and click **Add alias**.
-4. Ask **Who did The Doctor call in 2022?** It resolves. Say: "An analyst can teach the graph a name from a partner file or a wiretap, and it works everywhere at once: questions, the explorer, the typeahead."
-5. Add **The Doctor** to a second person from their card, then ask the question again: the graph now asks which one, exactly as with the published nicknames. Remove both with the × to leave the graph as you found it.
+1. Workspace. Ask **Who is El Relojero?** The graph refuses to guess and offers two buttons: "Fermín Loera Arriaga · Lázaro Cárdenas" and "Rubén Montes Galindo · Piedras Negras". Click the first. The brief describes him: member of Bruma del Cobre from 2010-06-01 until 2017-02-20, then leader of Los del Cedro Partido, owner of Minera Cerro del Águila.
+2. Ask **Who is El Portuario?** Two people again: Rogelio Anzures Tapia and Damián Olivares Rendón. The nickname passed from one boss to the next.
+3. Ask **Who is La Doctora?** One person, resolved at once: Yesenia Anzures Ibarra. The brief covers her leadership, the two companies she owned and her sanctions designations.
+4. Ask **Who did La Jefa call in 2022?** "Nothing accessible". The graph does not know that name.
+5. Ask **Who is La Doctora?** again, then click **Yesenia Anzures Ibarra** in the "In this answer" row under the brief. Her card shows the organization graph she belongs to and her aliases. Type **La Jefa** in the box and click **Add alias**.
+6. Ask **Who did La Jefa call in 2022?** again. It now answers with the same 24 relationships as scenario 3.
+7. Click **Nicanor Abundis Fregoso** in the "In this answer" row and add **La Jefa** to him too. His card now says "Shared with another entity: La Jefa". Ask the question a third time: the graph asks you to choose between the two people.
+8. Clean up: open each card and click the × next to La Jefa.
+
+Say: "An analyst can teach the graph a name from a partner file or a wiretap, and it works everywhere at once. If two people carry the same name, the graph asks which one instead of guessing."
+
+Note: Yesenia Anzures Ibarra's card may also show aliases added in earlier demos, such as "The doctor". Those are kept on purpose.
 
 ## 6. Plazas change hands
 
-**What it shows:** control windows over 17 years and the explorer's year filters.
+**What it shows:** control over time, and the explorer's year filter.
 
-1. Workspace. Ask **Who controlled the Nogales crossing?** The brief gives the four windows: Red del Horizonte Azul until 2013-06-11, Bruma del Cobre under the accord until 2019-09-30, Red del Horizonte Azul again when the accord collapsed, and Bruma del Cobre since 2022-08-16 after a plaza boss defected.
-2. Ask **Which corridors did Bruma del Cobre control?** Eighteen windows across Manzanillo, Lázaro Cárdenas, the Highway 15 Pacific route, Nogales, San Luis Río Colorado and Mexicali.
-3. Graph explorer: Center **Bruma del Cobre**, preset **Structure**, From **2015** To **2018**, Draw. Only the corridors and people of that period remain. Change to From **2023**: the picture changes.
-4. Hover the edge between Bruma del Cobre and Nogales crossing: the tooltip gives the window, the citation count and the agencies.
+1. Workspace. Ask **Who controlled the Nogales crossing?** Label: "4 relationships · 12 cables". Four windows: Red del Horizonte Azul from 2010-05-30 to 2013-06-11, Bruma del Cobre to 2019-09-30, Red del Horizonte Azul to 2022-08-16, and Bruma del Cobre since.
+2. Ask **Which corridors did Bruma del Cobre control?** Label: "18 relationships · 34 cables". Six corridors: the Manzanillo and Lázaro Cárdenas port plazas, the Highway 15 Pacific route, and the Nogales, San Luis Río Colorado and Mexicali crossings.
+3. Open **Graph explorer**. Set **Color by** to **kind**, click **Structure**, type **Bruma del Cobre** in Center, set From **2015** and To **2018**, and click **Draw**. Label: "27 nodes · 46 of 46 edges". Three corridors appear: Manzanillo port plaza, Nogales crossing and Highway 15 Pacific route.
+4. Hover the edge to Nogales crossing. The tooltip reads "Bruma del Cobre controls Nogales crossing 2013-06-11 → 2019-09-30 · 35 citations".
+5. Change From to **2023**, clear To, and click **Draw**. Label: "20 nodes · 31 of 31 edges". Now five corridors, with Mexicali and San Luis Río Colorado added. Clear the From box when you finish.
+
+Say: "Plazas change hands. The same picture, filtered by year, shows who held what and when."
 
 ## 7. Re-marking a paragraph at runtime
 
-**What it shows:** access follows the mark on the paragraph, and the graph re-filters immediately.
+**What it shows:** access is decided per paragraph, and the graph re-filters at once.
 
-1. Unclassified access, Developer view. Ask **Who led Bruma del Cobre in 2021?** and open the first citation chip.
-2. On the highlighted paragraph, change the selector from **Unclassified** to **Public**. The paragraph gets a "re-marked at runtime" badge and the question re-runs.
-3. Switch the persona to **Public**. The leadership answer now appears for this user, cited to that one paragraph.
-4. Switch back, click **Re-marked paragraphs**, and click **Reset all to the published marks**. Say: "The corpus was never rewritten. Access is decided per paragraph, every time, from the mark it carries now."
+1. Workspace, Unclassified access. Ask **Who led Bruma del Cobre in 2021?** and click the first citation chip.
+2. In the cable, the highlighted paragraph has a small selector reading Unclassified. Change it to **Public**. A "re-marked at runtime" badge appears next to it. Close the cable.
+3. Switch Access to **Public**. The leadership answer now appears, with the label "1 relationships · 1 cables".
+4. Switch back to **Unclassified**. Click **Re-marked paragraphs**, then **Reset all to the published marks**.
+5. Switch to **Public** once more to confirm the answer is gone again, then back.
+
+Say: "The corpus was never rewritten. Access is decided per paragraph, every time, from the mark it carries now."
 
 ## 8. Audit the machine
 
-**What it shows:** nothing here is claimed without a number behind it.
+**What it shows:** every claim has a number or a document behind it.
 
-1. Click **Extraction scorecard** (Developer view). Precision 94.5 percent, 100 percent excluding the planted contradictions, world recall 97.1 percent, planted-fact recall 99.9 percent. Below, the partner-data panel: how much of the call data reporting could attribute (77 percent of parties) and how often it was right (96.6 percent), against 87.8 percent for always trusting the first person ever reported.
+1. Click **Extraction scorecard**. Four figures: precision 94.5 percent, 100.0 percent excluding the planted contradictions, world recall 97.1 percent, planted-fact recall 99.9 percent. Below them, the partner-data panel from scenario 3 and recall by relationship type.
 2. Say the honest sentence: "These numbers describe a constrained setting. The planted facts are explicit sentences in the cables. On real, unconstrained prose the numbers will be lower, and measuring that is the next phase."
-3. Graph explorer: the links under the canvas export the accessible graph as GraphML or Neo4j CSV, respecting the persona. Open a Source cable's **PUBS XML** link to show the document as ingested, handling marks and all.
-4. **World bible**: six invented factions, 23 real places and routes, 53 named people. Anyone can check a name against the public record and find nothing.
+3. **Graph explorer**: under the canvas are three export links, GraphML, edges.csv and nodes.csv. They export the graph at the current access level.
+4. Workspace: ask any question, click **Source cables**, and click a **PUBS XML** link to show the document as stored, with each paragraph marked Unclassified or Public.
+5. **World bible**: six invented organizations, 23 corridors over 62 real places, 53 hand-authored people and 100 generated ones. Anyone can check a name against the public record and find nothing.
 
 ## 9. Under the hood: Neo4j
 
-**What it shows:** the graph lives in Neo4j, and a developer can ask it anything in Cypher.
+**What it shows:** the graph lives in Neo4j, and a developer can query it directly.
 
-1. Developer view, Unclassified access. The left panel's status reads "Neo4j 5.x (community)". Click **Cypher console**.
-2. Click **Leaders of an organization**: three rows, the same succession as scenario 1, with citation counts.
-3. Click **Calls across organizations**: attributed call volumes between each pair of organization graphs, the aggregate behind scenario 4. Click **Calls by who could be attributed**: 7,162 person to person, about 4,200 between a person and a number, 622 number to number.
-4. Click **Shortest path between two people**: Yesenia Anzures Ibarra → Fermín Loera Arriaga → Ramona Ruvalcaba Ponce → Lorena Mijares Ocampo, three hops across two organizations.
-5. Type `MATCH (n) DETACH DELETE n` and run it: the server refuses, "Writing in read access mode not allowed".
+1. The bottom of the left panel reads "Neo4j 5.26.34 (community)". Click **Cypher console**. The notice gives the size: 1,253 nodes and 37,646 relationships.
+2. Click **Leaders of an organization**: three rows, the succession from scenario 1 with citation counts of 324, 282 and 112.
+3. Click **Calls across organizations**: ten rows. The top two are Círculo del Valle Quieto to Pacto del Faro Gris with 182 calls, and the reverse with 161. This is the aggregate behind scenario 4.
+4. Click **Calls by who could be attributed**: 7,162 person to person, 2,129 number to person, 2,072 person to number, 622 number to number.
+5. Click **Shortest path between two people**: one row, a three-hop path from Yesenia Anzures Ibarra to Lorena Mijares Ocampo across two organizations. The people in the middle can differ between runs when several paths are equally short.
+6. Click **Owners and their fronts**: eleven companies, each with its owner, its nominee and the organization graph it belongs to.
+7. Type `MATCH (n) DETACH DELETE n` and click Run. The server refuses: "Writing in read access mode not allowed".
 
-Say: "Nodes are entities, and every relationship is one cited statement with its cable, paragraph and handling mark. The explorer and the question box run on the same store; this console is the raw view."
+Say: "Nodes are entities, and every relationship is one cited statement with its cable, paragraph and access mark. The explorer and the question box run on the same store; this console is the raw view."
+
+## 10. The analyst's view
+
+**What it shows:** what an end user sees, with none of the machinery.
+
+1. Set View to **Analyst view**. The left menu shrinks to Workspace and Graph explorer. Citation chips and the raw-data buttons disappear.
+2. Ask **Which companies connect to Bruma del Cobre?** The same brief as scenario 2, as plain paragraphs. The "Graphs touched" strip and the "In this answer" row remain.
+3. Click the **Light** button in the header to switch to the light theme, and **Dark** to switch back.
+4. Set View back to **Developer view** for the other scenarios.
 
 ---
 
 ## Questions that will not work, and why
 
-- Anything without an entity name, a place or a year: the engine is deterministic retrieval, not a chat model. "Why did the accord collapse?" returns nothing.
-- Questions about agencies as subjects ("What did the DEA report?"): agencies are provenance, not nodes.
-- Spelling a name differently from the world: add the spelling as an alias first (scenario 5).
+- A question with no name, place or year in it, such as "Who is the most dangerous person?", returns "Nothing accessible". The engine retrieves from the graph; it does not reason freely.
+- A question about an agency as the subject, such as "What did the DEA report?", returns nothing. Agencies are the source of statements, not entities in the graph.
+- A call question with a name the graph does not know returns nothing. Add the name as an alias first, as in scenario 5.
+- "Why" questions return the related events but not a reason. "Why did the accord collapse?" returns the events around the accords, including the collapse of the Saltillo and Hermosillo accords, and the brief repeats what the event descriptions say.
 
 ## Resetting between demos
 
-Re-marks: Workspace → **Re-marked paragraphs** → Reset. Aliases: open the entity card and remove with ×. Both leave the published corpus untouched; nothing else needs resetting.
+- **Re-marks:** Workspace → **Re-marked paragraphs** → **Reset all to the published marks**.
+- **Aliases:** open the entity's card and click the × next to each added alias.
+- **Stale page:** if the site was updated while your tab was open, the page reloads itself. If anything looks wrong, press Ctrl+Shift+R.
+
+None of these change the published corpus.
