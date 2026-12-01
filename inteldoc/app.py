@@ -170,6 +170,14 @@ def build_id():
     return hashlib.sha256(b''.join((here/f).read_bytes() for f in ['static/index.html','app.py','cdr.py','marking.py'])).hexdigest()[:12]
 BUILD=build_id()
 
+def prioritised(facts,ids):
+    """Order facts for an answer about `ids`: what touches them first, structure before events before identifiers
+    before calls, newest first within each. Without this a well-connected entity's answer is its 24 newest edges,
+    which are usually phone calls two hops away."""
+    rank={p:i for i,g in enumerate(['structure','events','identifiers','communications']) for p in PREDICATE_GROUPS[g]}
+    wanted=set(ids)
+    return sorted(facts,key=lambda f:(not (f['subject'] in wanted or f['object'] in wanted),rank.get(f['predicate'],1)))  # stable: keeps newest-first
+
 @app.get('/',response_class=HTMLResponse)
 def home():  # package-relative, independent of the data ROOT
     return HTMLResponse((Path(__file__).parent/'static/index.html').read_text().replace('__BUILD__',BUILD),headers={'Cache-Control':'no-store'})
@@ -226,7 +234,9 @@ def retrieve(body:Question):
     else:
         tokens=set(re.findall(r'[a-z]{4,}',text))-{'what','which','show','with','from','about','does','have','that','were','their','when','where'}
         selected=[r for r in rows if any(t in (ents[r['subject']]['name']+' '+ents[r['object']]['name']+' '+r['predicate']).casefold() for t in tokens)]
-    def asks(*words):return any(re.search(r'\b'+w+r'\b',text) for w in words)  # whole words: 'controlled' must not read as 'led'
+    asked=[]
+    def asks(*words):  # whole words: 'controlled' must not read as 'led'
+        hit=any(re.search(r'\b'+w+r'\b',text) for w in words); asked.append(hit); return hit
     if asks('company','companies','front'):selected=[r for r in selected if any(ents[r[k]]['kind']=='company' for k in ['subject','object'])]
     def near(rows):  # a relation-specific question about a named entity is answered about that entity, not its neighbours
         hit=[r for r in rows if r['subject'] in ids or r['object'] in ids] if ids else []
@@ -236,8 +246,14 @@ def retrieve(body:Question):
     if asks('control','controls','controlled'):selected=near([r for r in selected if r['predicate']=='controls'])
     if asks('member','members','membership'):selected=near([r for r in selected if r['predicate'] in ('member_of','leads')])
     if asks('owner','owners','owns','owned','nominee'):selected=near([r for r in selected if r['predicate'] in ('owns','nominee_for')])
-    if asks('call','called','calls','phone','phoned','spoke','talk','talked'):selected=[r for r in (rows if ids else selected) if r['predicate']=='called' and (not ids or r['subject'] in ids or r['object'] in ids)]
-    facts=compact(selected,24)
+    if asks('call','called','calls','phone','phoned','spoke','talk','talked'):
+        # A call question is about someone: with no recognised name or number there is nothing to answer.
+        selected=[r for r in rows if r['predicate']=='called' and (r['subject'] in ids or r['object'] in ids)] if ids else []
+    if ids and not any(asked):
+        # An open question about a named entity ("Who is X?", "What happened in Y in 2020?"): lead with what touches it.
+        facts=prioritised(compact(selected,10**6),ids)[:24]
+    else:
+        facts=compact(selected,24)
     ambiguity=len(matches)>1 and not body.entity_id and any(len([e for e in matches if alias in e['aliases']])>1 for entity in matches for alias in entity['aliases'] if alias.casefold() in text)
     if ambiguity:facts=[]
     summary=('This alias identifies more than one fictional person. Select an entity below to disambiguate.' if ambiguity else f'Found {len(facts)} supported relationships in the accessible reporting. Each statement below links to its original paragraph.' if facts else 'No supported relationships were found in the accessible reporting. Try a canonical entity name, place, or a sample question.')
@@ -455,7 +471,7 @@ def reset_marks(persona:Persona='secret'):
 def graph(id:str,persona:Persona='secret'):
     rows=visible(persona); allowed=allowed_ids(persona)
     if id not in allowed:raise HTTPException(404,'No accessible entity')
-    facts=compact(graph_rows(persona,[id],1,rows),40)
+    facts=prioritised(compact(graph_rows(persona,[id],1,rows),10**6),[id])[:40]
     ids={r[k] for r in facts for k in ['subject','object']}|{id}
     return {'nodes':[public_entity(i) for i in sorted(ids)],'edges':facts,'center':id,'truncated':len(facts)==40}
 
