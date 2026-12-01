@@ -53,7 +53,7 @@ def set_mark(cable, paragraph, classification):
             raise KeyError('No such paragraph in the evidence')
         existing = db.execute('SELECT original_classification,original_controls FROM mark_overrides WHERE cable=? AND paragraph=?', (cable, paragraph)).fetchone()
         original = (existing['original_classification'], existing['original_controls']) if existing else (row['classification'], row['controls'])
-        if (new_class, new_controls) == original:
+        if new_class == original[0]:  # back on its published access level (whatever its control code): no override
             db.execute('DELETE FROM mark_overrides WHERE cable=? AND paragraph=?', (cable, paragraph))
         else:
             db.execute('INSERT OR REPLACE INTO mark_overrides VALUES(?,?,?,?,?,?)', (cable, paragraph, new_class, new_controls, original[0], original[1]))
