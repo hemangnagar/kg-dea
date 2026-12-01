@@ -38,15 +38,15 @@ chromium --app=http://127.0.0.1:8000
 | Check | Expected |
 |---|---|
 | `curl http://127.0.0.1:8000/api/health` | `{"status":"ok","validated":5000,...}` |
-| Top of the Investigate page, persona Law Enforcement Sensitive (LES) | 5,142 accessible cables, 1,070 connected entities, 15,368 distinct accessible facts |
-| Same, persona Controlled Unclassified (CUI) | 5,142 cables, 784 entities, 2,256 facts |
+| Top of the Investigate page, persona Unclassified | 5,142 accessible cables, 1,070 connected entities, 15,368 distinct accessible facts |
+| Same, persona Public | 5,142 cables, 784 entities, 2,256 facts |
 | The notice line under the search box | "Narratives by anthropic plus 51 hand-written" |
 | Click a citation chip in any answer | a dialog with the cable, the highlighted paragraph and handling marks |
 | Graph explorer tab | a network draws within two seconds |
 
 If any check fails, see section 7 before changing anything else.
 
-**Stage settings.** Browser at 110 percent zoom, window at least 1400 pixels wide, persona set to **Law Enforcement Sensitive (LES)**, Investigate tab selected, no dialog open, search box empty. Have the projector show the browser only.
+**Stage settings.** Browser at 110 percent zoom, window at least 1400 pixels wide, persona set to **Unclassified**, Investigate tab selected, no dialog open, search box empty. Have the projector show the browser only.
 
 ## 3. The script
 
@@ -92,31 +92,31 @@ Close the dialog with the × button.
 
 Click the chip **Who led Bruma del Cobre in 2021?**
 
-Appears: one relationship. "Yesenia Anzures Ibarra leads Bruma del Cobre, 2020-02-27 to 2027-01-01 (exclusive)", three citation chips, all marked LES. The right panel shows the neighborhood; click **Timeline** on that panel to see the dated windows.
+Appears: one relationship. "Yesenia Anzures Ibarra leads Bruma del Cobre, 2020-02-27 to 2027-01-01 (exclusive)", three citation chips, all marked Unclassified. The right panel shows the neighborhood; click **Timeline** on that panel to see the dated windows.
 
-Say: "Leadership is a window, not a fact. The question asked about 2021; the graph found the window that contains it. The previous boss was killed on the Colima road in February 2020 and she took over. Six agencies reported it, 112 citations in total, every one of them LES."
+Say: "Leadership is a window, not a fact. The question asked about 2021; the graph found the window that contains it. The previous boss was killed on the Colima road in February 2020 and she took over. Six agencies reported it, 112 citations in total, every one of them Unclassified."
 
 Leave this question in the box.
 
 ### Step 4. The persona switch (90 seconds, the most important step)
 
-At the top right, change **Persona** from Law Enforcement Sensitive (LES) to **Controlled Unclassified (CUI)**.
+At the top right, change **Persona** from Unclassified to **Public**.
 
 Appears: the page clears and re-runs the same question. "No supported relationships were found in the accessible reporting." The stats row drops to 784 entities and 2,256 facts.
 
-Say: "Same question, same corpus, a user without LES access. The answer is not redacted after the fact; the graph was filtered before traversal, so the paragraphs this user cannot see were never on the table. Her leadership exists only in LES paragraphs, so for this user it does not exist."
+Say: "Same question, same corpus, a user without Unclassified access. The answer is not redacted after the fact; the graph was filtered before traversal, so the paragraphs this user cannot see were never on the table. Her leadership exists only in Unclassified paragraphs, so for this user it does not exist."
 
-Click the chip **Which companies connect to Bruma del Cobre?** while still CUI: 24 results again, now without the owns edges, and every chip reads U or CUI. Click one chip: the dialog shows a notice that paragraphs were withheld under this persona.
+Click the chip **Which companies connect to Bruma del Cobre?** while still Public: 24 results again, now without the owns edges, and every chip reads U or Public. Click one chip: the dialog shows a notice that paragraphs were withheld under this persona.
 
 Say: "Public facts survive, financial structure does not. Each paragraph carried its own mark, and that is the unit of access."
 
-Switch the persona back to **Law Enforcement Sensitive (LES)**.
+Switch the persona back to **Unclassified**.
 
 ### Step 4b. Re-marking at runtime (90 seconds)
 
-Back at **Law Enforcement Sensitive (LES)**, with **Who led Bruma del Cobre in 2021?** answered, open the first citation chip (a Treasury cable). Each paragraph in the dialog has a small selector showing its mark. On the highlighted paragraph, change **LES** to **CUI**. The paragraph gets a "re-marked at runtime" badge, the stats row refreshes, and the open question re-runs.
+Back at **Unclassified**, with **Who led Bruma del Cobre in 2021?** answered, open the first citation chip (a Treasury cable). Each paragraph in the dialog has a small selector showing its mark. On the highlighted paragraph, change **Unclassified** to **Public**. The paragraph gets a "re-marked at runtime" badge, the stats row refreshes, and the open question re-runs.
 
-Say: "A reviewer just downgraded one paragraph. Nothing else changed." Close the dialog and switch the persona to **Controlled Unclassified (CUI)**: the leadership answer now appears for this user, cited to that one paragraph, marked CUI. Switch back to LES, click **Re-marked paragraphs** in the Workspace, and click **Reset all to the published marks**.
+Say: "A reviewer just downgraded one paragraph. Nothing else changed." Close the dialog and switch the persona to **Public**: the leadership answer now appears for this user, cited to that one paragraph, marked Public. Switch back to Unclassified, click **Re-marked paragraphs** in the Workspace, and click **Reset all to the published marks**.
 
 Say: "Access follows the mark on the paragraph, not the document, and the graph re-filters every time. The corpus itself was never rewritten, so a reset restores the published marks."
 
@@ -134,13 +134,13 @@ Click the chip **Which corridors did Bruma del Cobre control?**
 
 Appears: 18 controls relationships, each a plaza or route with a from and until date: Manzanillo port plaza, Lázaro Cárdenas, the Highway 15 Pacific route, Nogales crossing, San Luis Río Colorado, Mexicali.
 
-Say: "Plazas change hands. Nogales went to this organization in 2013 under an accord, back to its rival in 2019 when the accord collapsed, and back again in 2022 when a plaza boss defected. Those are four dated windows in the graph, each backed by reporting." Optionally: "At CUI this question has no answer either; corridor control is LES-only reporting."
+Say: "Plazas change hands. Nogales went to this organization in 2013 under an accord, back to its rival in 2019 when the accord collapsed, and back again in 2022 when a plaza boss defected. Those are four dated windows in the graph, each backed by reporting." Optionally: "At Public this question has no answer either; corridor control is Unclassified-only reporting."
 
 ### Step 6. Partner data: the FBI call records (2 minutes)
 
 Click the chip **Who did Yesenia Anzures Ibarra call in 2022?**
 
-Appears: 24 call relationships, each "A called B" with a date and an amber chip reading "FBI call record" with the mark LES.
+Appears: 24 call relationships, each "A called B" with a date and an amber chip reading "FBI call record" with the mark Unclassified.
 
 Say: "This is a second source from a second agency: a spreadsheet of call records, not a document. It has numbers, times and durations, and no names. The graph ties a number to a person only where a cable reports that person using it, and keeps the provenance separate: amber chips are partner records, green chips are cable paragraphs."
 
@@ -152,11 +152,11 @@ Say: "The call record has no names. This name comes from a cable that reported t
 
 Now click the chip **Who led Bruma del Cobre in 2021?** and open the first citation chip (a Treasury cable).
 
-Appears: above the paragraphs, an amber notice: "Partner data (FBI call records, LES): 3 calls between Yesenia Anzures Ibarra and Nicanor Abundis Fregoso" in the week before the event, each a chip.
+Appears: above the paragraphs, an amber notice: "Partner data (FBI call records, Unclassified): 3 calls between Yesenia Anzures Ibarra and Nicanor Abundis Fregoso" in the week before the event, each a chip.
 
 Say: "The cable says these two were involved in the same event. The partner agency's records show them talking three times in the days before. Nobody read the spreadsheet against the cable; the graph did." Close the dialog.
 
-Switch the persona to **Controlled Unclassified (CUI)** and click the call question chip again: no results. Say: "LES-handled partner data is not available to this user, and neither are the corroborations." Switch back to **Law Enforcement Sensitive (LES)**.
+Switch the persona to **Public** and click the call question chip again: no results. Say: "Unclassified-handled partner data is not available to this user, and neither are the corroborations." Switch back to **Unclassified**.
 
 ### Step 7. The alias trap (45 seconds, optional)
 
@@ -197,7 +197,7 @@ Appears: four metrics, then the evidence paragraph, then recall by edge type.
 
 Say: "This is measured, not claimed. We know every relationship the world contains, 3,156 of them. The extractor recovered 97 percent from the text. The 5.5 percent precision gap is the planted contradictions: the extractor correctly reported what the contradicting cables said, and those claims are wrong on purpose. Excluding them, nothing extracted was false."
 
-Point at the table: "Membership and ownership are the hardest edges, because they live only in LES paragraphs and appear in fewer cables."
+Point at the table: "Membership and ownership are the hardest edges, because they live only in Unclassified paragraphs and appear in fewer cables."
 
 Scroll to the panel **Partner data: FBI call records**. Say: "Fourteen thousand synthetic records between 180 known numbers. Call records carry no names, so a number is tied to a person only where a cable reports that person using it. Reporting covers 152 of the 180 numbers and attributes 77 percent of the parties; 96.6 percent of those attributions are right, and every wrong one is a number that had changed hands before the new user was reported. Half the records become person to person, and the rest stay partly or wholly number to number."
 
@@ -241,15 +241,15 @@ Return to **Investigate**. Say: "Real document structure, questions keyword sear
 
 ## 5. Safe questions beyond the script
 
-All tested on the published corpus at Law Enforcement Sensitive (LES):
+All tested on the published corpus at Unclassified:
 
 | Question | Result |
 |---|---|
 | Who is La Garza? | disambiguation between Lorena Mijares Ocampo and Irene Sandoval Quiroga |
 | Who was a member of Los del Cedro Partido? | 18 relationships, leadership and membership windows |
-| Who owns Transportes Cerro Pardo? | 3 relationships, owner and nominee (LES only; empty at CUI) |
-| Who did Fermín Loera Arriaga call in 2018? | 20 call relationships (LES only) |
-| Who did Lorena Mijares Ocampo call in 2016? | 24 call relationships (LES only) |
+| Who owns Transportes Cerro Pardo? | 3 relationships, owner and nominee (Unclassified only; empty at Public) |
+| Who did Fermín Loera Arriaga call in 2018? | 20 call relationships (Unclassified only) |
+| Who did Lorena Mijares Ocampo call in 2016? | 24 call relationships (Unclassified only) |
 | What happened in Reynosa in 2020? | 6 relationships around the Reynosa plaza events of that year |
 | Who controlled the Nogales crossing? | 4 control windows, two organizations |
 
@@ -283,7 +283,7 @@ Questions that will not work well: anything without an entity name, place or yea
 
 **An answer says "Check that the local API is running."** The server died. Restart it; the browser needs no reload.
 
-**The persona switch seems stuck.** Reload the page; the persona resets to LES and the state clears.
+**The persona switch seems stuck.** Reload the page; the persona resets to Unclassified and the state clears.
 
 **A dialog will not close.** Press Escape.
 

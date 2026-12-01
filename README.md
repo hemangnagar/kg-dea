@@ -88,7 +88,7 @@ A second source, structured rather than narrative, provided by a different agenc
 
 Most of that reporting comes from **142 telephone-attribution cables** (`inteldoc/attribution.py`, shipped as `artifacts/attribution-cables.jsonl`, installed by `scripts/demo attribution`): toll analysis, source reporting and device exploitation, a few per organization per period, written by Claude Haiku through the same pipeline and checker as the rest of the corpus. The plan is deliberately incomplete: about three quarters of handsets are ever reported, and a new holder is reported weeks or months after a handover. These cables are flagged `supplement` and do not count in the extraction scorecard.
 
-Measured on the published corpus: reporting covers 152 of 180 numbers and attributes 77 percent of parties, 96.6 percent of them correctly; all 683 wrong attributions are numbers that had changed hands before the new user was reported. 51 percent of records become person to person, 41 percent person to number, 8 percent stay number to number. The records carry LES handling and are available to the LES access level only. Link analysis beyond this is deliberately out of scope.
+Measured on the published corpus: reporting covers 152 of 180 numbers and attributes 77 percent of parties, 96.6 percent of them correctly; all 683 wrong attributions are numbers that had changed hands before the new user was reported. 51 percent of records become person to person, 41 percent person to number, 8 percent stay number to number. The records carry Unclassified handling and are available to the Unclassified access level only. Link analysis beyond this is deliberately out of scope.
 
 ## Hand-written pilot narratives
 

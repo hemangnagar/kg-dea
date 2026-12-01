@@ -362,8 +362,8 @@ def brief(body:Question):
         names_in=sorted({r[k+'_name'] for r in related for k in ('caller','callee') if r[k]})
         dates=sorted(r['call_start'][:10] for r in related)
         total=max(total_related,len(related)); span=f'between {dates[0]} and {dates[-1]}' if dates[0]!=dates[-1] else f'on {dates[0]}'
-        paragraphs=paragraphs+[{'title':'Partner call records','text':f'Separately, FBI call records (LES) hold {total} call{"s" if total!=1 else ""} {"among" if len(people)>1 else "involving"} the people connected to this answer{" in the years the question names" if years else ""}, {span}: {", ".join(names_in[:8])}{", and others" if len(names_in)>8 else ""}. {"The " + str(len(related)) + " most recent are" if total>len(related) else "They are"} listed under Call records.','facts':[],'citations':[{'cable':r['id'],'paragraph':0,'mark':'U//LES'} for r in related[:3]]}]
-    note=[p for p in paragraphs if p['text'].startswith('Only CUI')]
+        paragraphs=paragraphs+[{'title':'Partner call records','text':f'Separately, FBI call records (Unclassified) hold {total} call{"s" if total!=1 else ""} {"among" if len(people)>1 else "involving"} the people connected to this answer{" in the years the question names" if years else ""}, {span}: {", ".join(names_in[:8])}{", and others" if len(names_in)>8 else ""}. {"The " + str(len(related)) + " most recent are" if total>len(related) else "They are"} listed under Call records.','facts':[],'citations':[{'cable':r['id'],'paragraph':0,'mark':'U//LES'} for r in related[:3]]}]
+    note=[p for p in paragraphs if p['text'].startswith('Only Public')]
     paragraphs=[p for p in paragraphs if p not in note]+note  # the access note stays last, after any appended paragraphs
     for p in paragraphs:
         seen=[]
@@ -390,7 +390,7 @@ class CypherQuery(BaseModel):
 @app.post('/api/cypher')
 def cypher(body:CypherQuery):
     """Developer console: one read-only Cypher statement against the graph store."""
-    if body.persona!='secret':raise HTTPException(403,'The Cypher console reads the whole graph and is available to the LES persona only')
+    if body.persona!='secret':raise HTTPException(403,'The Cypher console reads the whole graph and is available at Unclassified access only')
     if not neo.ready():raise HTTPException(503,'Neo4j is not the graph store on this server')
     try:return neo.console(body.query)
     except Exception as e:raise HTTPException(400,f'{type(e).__name__}: {str(e)[:500]}')
@@ -409,7 +409,7 @@ def list_marks():return {'overrides':marks_listing()}
 
 @app.post('/api/marks')
 def set_mark(body:MarkChange):
-    if body.persona!='secret':raise HTTPException(403,'Only the LES persona may change handling marks in this demo')
+    if body.persona!='secret':raise HTTPException(403,'Handling marks can be changed at Unclassified access only in this demo')
     try:classification,controls=marks.set_mark(body.cable,body.paragraph,body.classification)
     except KeyError:raise HTTPException(404,'No such paragraph')
     BRIEFS.clear(); bump_version(); sync_neo()
@@ -447,7 +447,7 @@ def remove_alias(entity:str,alias:str,persona:Persona='secret'):
 
 @app.delete('/api/marks')
 def reset_marks(persona:Persona='secret'):
-    if persona!='secret':raise HTTPException(403,'Only the LES persona may change handling marks in this demo')
+    if persona!='secret':raise HTTPException(403,'Handling marks can be changed at Unclassified access only in this demo')
     marks.clear(); BRIEFS.clear(); bump_version(); sync_neo()
     return {'overrides':[]}
 
@@ -496,7 +496,7 @@ def xml(id:str,persona:Persona='secret'):
 
 @app.get('/api/cdr/{record_id}')
 def cdr_record(record_id:str,persona:Persona='secret'):
-    if persona!='secret':raise HTTPException(403,'Partner call records are Law Enforcement Sensitive and are not available to this persona')
+    if persona!='secret':raise HTTPException(403,'Partner call records are not available at Public access')
     with connect() as db:r=db.execute('SELECT * FROM cdr WHERE record_id=?',(record_id.replace('FBI-CDR-',''),)).fetchone()
     if not r:raise HTTPException(404,'No such record')
     r=dict(r)

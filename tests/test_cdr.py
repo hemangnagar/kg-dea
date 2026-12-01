@@ -58,7 +58,7 @@ def test_partner_records_generate_ingest_score_and_fuse(corpus):
     assert record.startswith('FBI-CDR-')
     view = client.get('/api/cdr/' + record).json()
     assert view['caller']['person'] == first['subject'] and view['callee']['person'] == first['object']
-    assert view['caller']['basis']['cable'] and view['caller']['basis']['gap_days'] >= 0 and view['handling'] == 'LES'
+    assert view['caller']['basis']['cable'] and view['caller']['basis']['gap_days'] >= 0 and view['handling'] == 'Unclassified'
     cited = client.get('/api/cables/' + view['caller']['basis']['cable']).json()  # the attribution is a real, openable cable paragraph
     assert any(p['number'] == view['caller']['basis']['paragraph'] for p in cited['paragraphs'])
     assert client.get('/api/cdr/' + record + '?persona=unclassified').status_code == 403

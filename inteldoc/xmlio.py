@@ -15,14 +15,12 @@ def attrs(classification,controls,day):
     return a
 
 def display_attrs(classification,controls,day):
-    """ISM attributes in the unclassified display scheme: everything is U; the restricted tier carries the LES non-IC marking."""
-    from .marking import label,RESTRICTED
-    a={q('ism:classification'):'U',q('ism:ownerProducer'):'USA',q('ism:createDate'):str(day)}
-    if label(classification,controls)==RESTRICTED:a[q('ism:nonICmarkings')]='LES'
-    return a
+    """Attributes in the display scheme used for serving: nothing here is classified, so every element is U.
+    The access level (Unclassified or Public) is written in the title and paragraph marks."""
+    return {q('ism:classification'):'U',q('ism:ownerProducer'):'USA',q('ism:createDate'):str(day)}
 
 def render(cable,display=False):
-    """PUBS-like XML. display=True writes handling in the unclassified display scheme (LES/CUI/U) for serving;
+    """PUBS-like XML. display=True writes handling in the display scheme (Unclassified/Public) for serving;
     the default keeps the corpus's stored form, which the published archive and its checks use."""
     from .marking import label
     a=(display_attrs if display else attrs)(cable.classification,cable.controls,cable.report_date)

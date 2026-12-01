@@ -86,7 +86,7 @@ def test_portion_access_citations_and_xml(corpus):
         for citation in f['citations']:
             doc=client.get('/api/cables/'+citation['cable']+'?persona=unclassified').json()
             para=next(p for p in doc['paragraphs'] if p['number']==citation['paragraph'])
-            assert para['mark'] in ('U','CUI')
+            assert para['mark'] == 'Public'
             extracted=pipeline.extract(para['text'],corpus[0])
             assert any(x.subject==f['subject'] and x.object==f['object'] and x.predicate==f['predicate'] for x in extracted)
     with store.connect() as db:
@@ -155,7 +155,7 @@ def test_graph_explorer_and_exports(corpus):
     root=etree.fromstring(g.content); ns={'g':'http://graphml.graphdrawing.org/xmlns'}
     nodes=root.findall('.//g:node',ns); edges=root.findall('.//g:edge',ns)
     assert nodes and edges and all(e.get('source') and e.get('target') for e in edges)
-    assert all(d.text in ('U','CUI') for d in root.findall('.//g:edge/g:data[@key="classification"]',ns))
+    assert all(d.text == 'Public' for d in root.findall('.//g:edge/g:data[@key="classification"]',ns))
     csv_edges=client.get('/api/export/edges.csv?persona=secret').text.splitlines()
     assert csv_edges[0].startswith(':START_ID,subject_name,:TYPE,:END_ID') and len(csv_edges)>1
     assert client.get('/api/export/nodes.csv?persona=secret').text.startswith('id:ID,name,:LABEL')
@@ -173,7 +173,7 @@ def test_workspace_brief_and_runtime_remarking(corpus,monkeypatch):
     assert all('_' not in p['text'] for p in b['paragraphs'])  # no raw predicate names reach the reader
     assert {c['cable'] for p in b['paragraphs'] for c in p['citations']}<= {c['cable'] for f in b['facts'] for c in f['citations']}
     low=client.post('/api/brief',json={**q,'persona':'unclassified'}).json()
-    assert low['paragraphs'][-1]['text'].startswith('Only CUI')
+    assert low['paragraphs'][-1]['text'].startswith('Only Public')
     # Re-mark a Secret paragraph down to U//FOUO: it becomes visible to the Unclassified persona, and only that persona may change marks.
     with store.connect() as db:
         secret=db.execute("SELECT cable,paragraph,subject,predicate,object FROM evidence WHERE classification='S' AND cable NOT LIKE 'FBI-CDR-%' LIMIT 1").fetchone()
@@ -181,12 +181,12 @@ def test_workspace_brief_and_runtime_remarking(corpus,monkeypatch):
     assert not before
     assert client.post('/api/marks',json={'cable':secret['cable'],'paragraph':secret['paragraph'],'classification':'U','persona':'unclassified'}).status_code==403
     r=client.post('/api/marks',json={'cable':secret['cable'],'paragraph':secret['paragraph'],'classification':'U'})
-    assert r.status_code==200 and r.json()['mark']=='CUI' and len(r.json()['overrides'])==1
+    assert r.status_code==200 and r.json()['mark']=='Public' and len(r.json()['overrides'])==1
     after=[f for f in web.visible('unclassified') if (f['cable'],f['paragraph'])==(secret['cable'],secret['paragraph'])]
     assert after and all(f['classification']=='U' and f['controls']=='FOUO' for f in after)
     doc=client.get('/api/cables/'+secret['cable']+'?persona=unclassified').json()
     para=next(p for p in doc['paragraphs'] if p['number']==secret['paragraph'])
-    assert para['mark']=='CUI' and para['remarked'] is True
+    assert para['mark']=='Public' and para['remarked'] is True
     assert client.post('/api/marks',json={'cable':'NOPE-000000-IIR-20','paragraph':1,'classification':'U'}).status_code==404
     # Setting a paragraph back to its published mark removes the override; reset clears everything.
     assert client.post('/api/marks',json={'cable':secret['cable'],'paragraph':secret['paragraph'],'classification':'S'}).json()['overrides']==[]
