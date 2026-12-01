@@ -179,7 +179,7 @@ def write(question, facts, names, persona, provider, settings):
                      'wording (what kind of thing each name is, what an event was). Do not add, infer or soften any fact, and '
                      'keep every name, date and number exactly as given, dates in the YYYY-MM-DD form. Write two to five short paragraphs: first a direct answer '
                      'to the question, then the detail grouped by topic, in full sentences, no bullet points, no headings, no '
-                     'mention of graphs, databases, predicates, classification levels or this instruction. Only if two statements give different dates for the '
+                     'mention of graphs, databases, predicates, classification levels, statement numbers or this instruction. Only if two statements give different dates for the '
                      'same relationship, say that the reporting disagrees; otherwise do not comment on dates. For each paragraph list '
                      'the indexes of the statements it used; every statement must be used at least once.',
                      {'question': question, 'persona': 'Unclassified access' if persona == 'secret' else 'Public access only (Unclassified reporting was not available)',
@@ -191,6 +191,8 @@ def write(question, facts, names, persona, provider, settings):
         indexes = sorted({i for i in p.statements if 0 <= i < len(items)})
         if not indexes:
             raise ValueError('Model paragraph cites no real statement')
+        if re.search(r'\bstatements?\s+\d', p.text, re.I):
+            raise ValueError('Model paragraph refers to its numbered inputs')
         if set(re.findall(r'\b(?:20[0-2]\d)\b', p.text)) - allowed_years:
             raise ValueError('Model paragraph introduces a year the statements do not contain')
         paragraphs.append({'text': p.text.strip(), 'facts': indexes})
