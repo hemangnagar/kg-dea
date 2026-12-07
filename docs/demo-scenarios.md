@@ -7,11 +7,11 @@ Site: https://knowledgegraph1.eastus.cloudapp.azure.com/ · user `demo`. All nam
 ## Before you start
 
 1. **Set View to Developer view.** The site opens in Analyst view, which shows only the Workspace and the Graph explorer and hides citations and raw-data buttons. Most steps below need Developer view. Scenario 10 at the end is the Analyst-view version.
-2. **Set Access to Unclassified.** There are two access levels: **Unclassified**, the fuller set for cleared users, and **Public**. Steps say when to switch.
+2. **Set Access to Unclassified//FOUO.** There are two access levels: **Unclassified//FOUO**, the higher level, for authorized users, and **Unclassified**. Steps say when to switch.
 3. **Check for leftovers.** In the Workspace, click **Re-marked paragraphs**. If anything is listed, click **Reset all to the published marks**. Leftover re-marks change the answers in scenarios 1, 2 and 7.
 4. **Brief wording varies.** The Workspace brief is written by a language model from the graph's facts, so its sentences differ from run to run. The facts, dates, counts and citations do not. Check those, not the phrasing.
 
-Expected starting numbers on the Investigate page: 5,142 cables, 1,070 entities and 15,368 facts at Unclassified; 5,142 cables, 784 entities and 2,256 facts at Public.
+Expected starting numbers on the Investigate page: 5,142 cables, 1,070 entities and 15,368 facts at Unclassified//FOUO; 5,142 cables, 784 entities and 2,256 facts at Unclassified.
 
 ---
 
@@ -21,9 +21,9 @@ Expected starting numbers on the Investigate page: 5,142 cables, 1,070 entities 
 
 1. Workspace. Ask **Who led Bruma del Cobre in 2012?** Label: "11 relationships · 13 cables". The brief names Rogelio Anzures Tapia, also known as El Portuario, leading from 2010-03-14 until 2014-08-02. It also says the cables disagree on his start date. That disagreement is planted on purpose and every version keeps its citation.
 2. Ask **Who led Bruma del Cobre in 2018?** Label: "9 relationships · 11 cables". Now it is Damián Olivares Rendón, from August 2014 until 2020-02-27.
-3. Ask **Who led Bruma del Cobre in 2021?** Label: "1 relationships · 3 cables · 42 call records". Yesenia Anzures Ibarra, from 2020-02-27 and still leading. The citations are three Treasury cables, all marked Unclassified.
-4. Switch Access to **Public**. The same question now reads "No supported relationships were found" and the label says "Nothing accessible". Her leadership is stated only in Unclassified paragraphs.
-5. Switch back to **Unclassified**. Click **Investigate**, ask the 2021 question again, and click **Timeline** on the right panel. It lists the organization's structural history in date order: members, the leadership of Olivares Rendón and then Anzures Ibarra, alliances, and corridor control up to the Nogales crossing in 2022.
+3. Ask **Who led Bruma del Cobre in 2021?** Label: "1 relationships · 3 cables · 42 call records". Yesenia Anzures Ibarra, from 2020-02-27 and still leading. The citations are three Treasury cables, all marked Unclassified//FOUO.
+4. Switch Access to **Unclassified**. The same question now reads "No supported relationships were found" and the label says "Nothing accessible". Her leadership is stated only in Unclassified//FOUO paragraphs.
+5. Switch back to **Unclassified//FOUO**. Click **Investigate**, ask the 2021 question again, and click **Timeline** on the right panel. It lists the organization's structural history in date order: members, the leadership of Olivares Rendón and then Anzures Ibarra, alliances, and corridor control up to the Nogales crossing in 2022.
 
 Say: "Leadership is a window, not a fact. The question names a year and the graph finds the window that contains it."
 
@@ -36,7 +36,7 @@ Say: "Leadership is a window, not a fact. The question names a year and the grap
 3. Click **Graph facts (24)**: the raw relationships, of three kinds: supported, designated in, owns.
 4. Click **Call records (300)**: the 300 most recent of 851 calls among the people behind these companies.
 5. Ask **Who owns Transportes Cerro Pardo?** Label: "3 relationships · 5 cables · 4 call records". Saúl Berumen Ledesma, known as El Notario, is the owner. Carolina Medrano Siller, known as La Licenciada, is the registered owner fronting for him.
-6. Switch Access to **Public** and ask it again: "Nothing accessible". Ownership is Unclassified reporting. Switch back.
+6. Switch Access to **Unclassified** and ask it again: "Nothing accessible". Ownership is Unclassified//FOUO reporting. Switch back.
 
 Say: "Owner and front are two different relationships, and the brief says which is which."
 
@@ -51,7 +51,7 @@ Say: "Owner and front are two different relationships, and the brief says which 
 5. The same number, two people. Open **Cypher console** and click **Who was reported using a number**. Twelve rows: DEMO-TEL-00057 was reported in Fermín Loera Arriaga's hands eleven times between 2012-09-13 and 2013-12-05, and in Fabiola Magallanes Ornelas's once, on 2015-07-12. A call on that number in 2014 is still attributed to him, because nobody had yet reported the change. That is the honest error.
 6. Open **Extraction scorecard** and scroll to **Partner data**. 14,000 records between 180 known numbers. Reporting covers 152 of the 180. It attributes 77 percent of the parties, and 96.6 percent of those attributions are right. 51 percent of records become person to person.
 7. Workspace. Ask **Who led Bruma del Cobre in 2021?** and click the first citation, TREASURY-004933-IIR-22. Above the paragraphs an amber box reads: 3 calls between Yesenia Anzures Ibarra and Nicanor Abundis Fregoso from 2022-05-05 to 2022-05-13.
-8. Switch Access to **Public** and ask the call question from step 1: "Nothing accessible". Switch back.
+8. Switch Access to **Unclassified** and ask the call question from step 1: "Nothing accessible". Switch back.
 
 Say: "The call data gives us numbers, not names. A name appears only where an agency reported who was using that number, and you can open the report. Where nobody reported, the graph keeps the number as a number. We measured how often the attribution is right, and where it goes wrong."
 
@@ -99,11 +99,11 @@ Say: "Plazas change hands. The same picture, filtered by year, shows who held wh
 
 **What it shows:** access is decided per paragraph, and the graph re-filters at once.
 
-1. Workspace, Unclassified access. Ask **Who led Bruma del Cobre in 2021?** and click the first citation chip.
-2. In the cable, the highlighted paragraph has a small selector reading Unclassified. Change it to **Public**. A "re-marked at runtime" badge appears next to it. Close the cable.
-3. Switch Access to **Public**. The leadership answer now appears, with the label "1 relationships · 1 cables".
-4. Switch back to **Unclassified**. Click **Re-marked paragraphs**, then **Reset all to the published marks**.
-5. Switch to **Public** once more to confirm the answer is gone again, then back.
+1. Workspace, Unclassified//FOUO access. Ask **Who led Bruma del Cobre in 2021?** and click the first citation chip.
+2. In the cable, the highlighted paragraph has a small selector reading Unclassified//FOUO. Change it to **Unclassified**. A "re-marked at runtime" badge appears next to it. Close the cable.
+3. Switch Access to **Unclassified**. The leadership answer now appears, with the label "1 relationships · 1 cables".
+4. Switch back to **Unclassified//FOUO**. Click **Re-marked paragraphs**, then **Reset all to the published marks**.
+5. Switch to **Unclassified** once more to confirm the answer is gone again, then back.
 
 Say: "The corpus was never rewritten. Access is decided per paragraph, every time, from the mark it carries now."
 
@@ -114,7 +114,7 @@ Say: "The corpus was never rewritten. Access is decided per paragraph, every tim
 1. Click **Extraction scorecard**. Four figures: precision 94.5 percent, 100.0 percent excluding the planted contradictions, world recall 97.1 percent, planted-fact recall 99.9 percent. Below them, the partner-data panel from scenario 3 and recall by relationship type.
 2. Say the honest sentence: "These numbers describe a constrained setting. The planted facts are explicit sentences in the cables. On real, unconstrained prose the numbers will be lower, and measuring that is the next phase."
 3. **Graph explorer**: under the canvas are three export links, GraphML, edges.csv and nodes.csv. They export the graph at the current access level.
-4. Workspace: ask any question, click **Source cables**, and click a **PUBS XML** link to show the document as stored, with each paragraph marked Unclassified or Public.
+4. Workspace: ask any question, click **Source cables**, and click a **PUBS XML** link to show the document as stored, with each paragraph marked Unclassified//FOUO or Unclassified.
 5. **World bible**: six invented organizations, 23 corridors over 62 real places, 53 hand-authored people and 100 generated ones. Anyone can check a name against the public record and find nothing.
 
 ## 9. Under the hood: Neo4j

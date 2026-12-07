@@ -45,7 +45,7 @@ def corpus_signature():
     from . import store
     with store.connect() as db:
         n = db.execute('SELECT count(*) FROM evidence').fetchone()[0]
-    return f'v3:{store.DB}:{n}'
+    return f'v4:{store.DB}:{n}'
 
 
 def ready():
