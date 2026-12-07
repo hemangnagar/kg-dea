@@ -1,6 +1,6 @@
 # Demo scenarios
 
-Nine short stories to test and present the workbench. Every step below was run in a browser against the live site on 2026-12-01, and the names, dates and counts are what the site returned.
+Ten short stories to test and present the workbench. Every step below was run in a browser against the live site on 2026-12-01, and the names, dates and counts are what the site returned.
 
 Site: https://knowledgegraph1.eastus.cloudapp.azure.com/ · user `demo`. All names are fictional; only the geography is real.
 
