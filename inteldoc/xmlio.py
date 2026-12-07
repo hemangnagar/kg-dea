@@ -16,11 +16,11 @@ def attrs(classification,controls,day):
 
 def display_attrs(classification,controls,day):
     """Attributes in the display scheme used for serving: nothing here is classified, so every element is U.
-    The access level (Unclassified or Public) is written in the title and paragraph marks."""
+    The access level (Unclassified//FOUO or Unclassified) is written in the title and paragraph marks."""
     return {q('ism:classification'):'U',q('ism:ownerProducer'):'USA',q('ism:createDate'):str(day)}
 
 def render(cable,display=False):
-    """PUBS-like XML. display=True writes handling in the display scheme (Unclassified/Public) for serving;
+    """PUBS-like XML. display=True writes handling in the display scheme (Unclassified//FOUO/Unclassified) for serving;
     the default keeps the corpus's stored form, which the published archive and its checks use."""
     from .marking import label
     a=(display_attrs if display else attrs)(cable.classification,cable.controls,cable.report_date)
