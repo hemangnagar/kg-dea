@@ -133,7 +133,7 @@
     // One label per pair of organizations: the edges that cross a boundary are the ones that get words.
     Object.entries(pairTotals).sort((a, b) => a[1] - b[1]).forEach(([k, n]) => {
       const [a, b] = k.split('|'), A = oc[a], B = oc[b], [g1, g2] = gates(a, b), t = 0.4, u = 1 - t, bz = (p0, p1, p2, p3) => u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
-      const x = bz(A.x, g1.x, g2.x, B.x), y = bz(A.y, g1.y, g2.y, B.y), txt = plural(n, 'call'), w = txt.length * 6.3 + 14;
+      const x = bz(A.x, g1.x, g2.x, B.x), y = bz(A.y, g1.y, g2.y, B.y), txt = plural(n, 'call'), w = txt.length * 7 + 16;
       const on = so ? a === so || b === so : sp ? byId[sp].domain === a || byId[sp].domain === b : true;
       s += `<g opacity="${on ? 1 : 0.25}"><rect x="${(x - w / 2).toFixed(1)}" y="${(y - 10).toFixed(1)}" width="${w.toFixed(1)}" height="19" rx="9.5" class="nv-pill" stroke="${AMBER()}"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="nv-pilltext" fill="${AMBER()}">${txt}</text><title>${esc(byId[a].name)} and ${esc(byId[b].name)}: ${txt} between their people</title></g>`;
     });
