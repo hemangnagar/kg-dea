@@ -58,6 +58,7 @@
     if (!NV.data) return;
     document.querySelectorAll('#nv-tabs button').forEach(b => b.classList.toggle('active', b.dataset.nv === NV.view));
     $('#nv-question').textContent = QUESTIONS[NV.view][1];
+    const f = $('#nv-focus'); f.classList.toggle('hide', !NV.q); if (NV.q) f.innerHTML = `Set from your question: <b>${esc(NV.q)}</b> <button class="preset" data-nvreset="1">Show everything</button>`;
     drawYears();
     if (NV.view === 'orgs') drawOrgs(); else if (NV.view === 'calls') drawCalls(); else await drawPeople();
     const h = $('#nv-canvas').getBoundingClientRect().height; if (h > 200) $('#nv-side').style.maxHeight = Math.round(h) + 'px';
@@ -295,8 +296,9 @@
   function go(view) { NV.view = view; draw(); }
   const net = $('#network');
   net.addEventListener('click', e => {
-    const t = e.target.closest('[data-nv],[data-nvgo],[data-nvclear],[data-p],[data-o],#nv-allyears');
+    const t = e.target.closest('[data-nv],[data-nvgo],[data-nvclear],[data-nvreset],[data-p],[data-o],#nv-allyears');
     if (!t) { if (e.target.closest('#nv-canvas') && NV.view !== 'people' && NV.sel) { NV.sel = null; draw(); } return; }
+    if (t.dataset.nvreset) { NV.q = null; NV.sel = null; NV.person = null; NV.view = 'orgs'; setPeriod(null); return; }
     if (t.id === 'nv-allyears') { setPeriod(null); return; }
     if (t.dataset.nv) { go(t.dataset.nv); return; }
     if (t.dataset.nvgo) { go(t.dataset.nvgo); return; }
@@ -317,7 +319,17 @@
 
   window.NV = {
     open() { if (!NV.loaded) load(); else draw(); },
-    reset() { NV.loaded = false; NV.data = null; NV.sel = null; NV.person = null; if (!net.classList.contains('hide')) load(); },
+    reset() { NV.loaded = false; NV.data = null; NV.sel = null; NV.person = null; NV.q = null; if (!net.classList.contains('hide')) load(); },
+    // Called after every Workspace answer: point all three views at what the question was about, and load it in the background.
+    focus(question, entities) {
+      const years = (question.match(/\b(?:201\d|202[0-7])\b/g) || []).map(Number), ents = entities || [];
+      const person = ents.find(e => e.kind === 'person'), org = ents.find(e => e.kind === 'organization');
+      if (!person && !org && !years.length) return;
+      NV.q = question; NV.sel = person ? person.id : org ? org.id : null; NV.person = person ? person.id : null;
+      NV.from = years.length ? Math.min(...years) : null; NV.to = years.length ? Math.max(...years) : null;
+      NV.view = /\b(call|calls|called|phone|phones|talk|talks|talked|contact|contacts|contacted|spoke|speak)\b/i.test(question) ? 'calls' : person ? 'people' : 'orgs';
+      load();
+    },
     state: NV,
   };
   if (!net.classList.contains('hide')) window.NV.open(); // Network was clicked before this file finished loading
