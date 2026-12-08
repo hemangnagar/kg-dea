@@ -167,7 +167,7 @@ def build_id():
     """Changes whenever the served page or the API code changes; an open tab compares it and reloads itself."""
     import hashlib
     here=Path(__file__).parent
-    return hashlib.sha256(b''.join((here/f).read_bytes() for f in ['static/index.html','app.py','cdr.py','marking.py'])).hexdigest()[:12]
+    return hashlib.sha256(b''.join((here/f).read_bytes() for f in ['static/index.html','static/views.js','app.py','cdr.py','marking.py'])).hexdigest()[:12]
 BUILD=build_id()
 
 def prioritised(facts,ids):
@@ -181,6 +181,10 @@ def prioritised(facts,ids):
 @app.get('/',response_class=HTMLResponse)
 def home():  # package-relative, independent of the data ROOT
     return HTMLResponse((Path(__file__).parent/'static/index.html').read_text().replace('__BUILD__',BUILD),headers={'Cache-Control':'no-store'})
+
+@app.get('/static/views.js')
+def views_js():
+    return Response((Path(__file__).parent/'static/views.js').read_text(encoding='utf-8'),media_type='application/javascript',headers={'Cache-Control':'no-store'})
 
 @app.get('/api/health')
 def health():
@@ -611,6 +615,43 @@ def explore_graph(persona:Persona='secret',center:str='',hops:int=1,predicates:s
         for k in ['subject','object']:degree[f[k]]=degree.get(f[k],0)+1
     nodes=[{**public_entity(i),'degree':degree[i],'center':i in touching} for i in sorted(degree)]
     return {'nodes':nodes,'edges':facts,'centers':centers,'total_edges':unique,'citations':len(selected),'truncated':truncated,'predicate_groups':PREDICATE_GROUPS}
+
+@app.get('/api/network')
+def network(persona:Persona='secret',year_from:int|None=None,year_to:int|None=None):
+    """Aggregates behind the Organizations, People and Calls views: every person with the organization graph they
+    belong to, call volume per pair of parties in the period, calls per year, and each organization's structure
+    (leaders, allies, corridors, companies) in the period. Counts are of accessible evidence only."""
+    def make():
+        ents=entities(); dom=domain_of(); allowed=allowed_ids(persona)
+        pairs={}
+        for r in filtered_rows(persona,'communications',year_from,year_to):
+            k=tuple(sorted((r['subject'],r['object'])))
+            p=pairs.setdefault(k,[0,r['date'],r['date']]); p[0]+=1; p[1]=min(p[1],r['date']); p[2]=max(p[2],r['date'])
+        years={}
+        for r in filtered_rows(persona,'communications'):years[r['date'][:4]]=years.get(r['date'][:4],0)+1
+        calls={}
+        for (a,b),p in pairs.items():
+            calls[a]=calls.get(a,0)+p[0]; calls[b]=calls.get(b,0)+p[0]
+        structure={}
+        for f in compact(filtered_rows(persona,'structure',year_from,year_to),10**6):
+            k=(f['subject'],f['predicate'],f['object'])
+            if k not in structure or f['count']>structure[k]['count']:structure[k]=f  # contradicting dates: keep the best-cited
+        orgs={e['id']:{'id':e['id'],'name':e['name'],'place':e.get('place') or '','leaders':[],'allies':[],'corridors':[],'companies':[]} for e in ents.values() if e['kind']=='organization' and e['id'] in allowed}
+        span=lambda f:{'from':f['date'],'until':f['until_date'] or '','citations':f['count']}
+        for (s,pred,o),f in sorted(structure.items(),key=lambda x:x[1]['date']):
+            if pred=='leads' and o in orgs:orgs[o]['leaders'].append({'id':s,'name':ents[s]['name'],**span(f)})
+            elif pred=='controls' and s in orgs:orgs[s]['corridors'].append({'id':o,'name':ents[o]['name'],**span(f)})
+            elif pred in ('allied_with','split_from') and s in orgs and o in orgs:
+                orgs[s]['allies'].append({'id':o,'name':ents[o]['name'],'predicate':pred,**span(f)})
+            elif pred in ('owns','nominee_for') and dom.get(o) in orgs:
+                orgs[dom[o]]['companies'].append({'id':o,'name':ents[o]['name'],'person':s,'person_name':ents[s]['name'],'predicate':pred,**span(f)})
+        people=[{'id':e['id'],'name':e['name'],'place':e.get('place') or '','domain':dom.get(e['id']) if dom.get(e['id']) in orgs else None,'calls':calls.get(e['id'],0)}
+                for e in ents.values() if e['kind']=='person' and e['id'] in allowed]
+        numbers=[{'id':i,'name':ents[i]['name'],'calls':n} for i,n in calls.items() if ents[i]['kind']!='person']
+        return {'orgs':list(orgs.values()),'people':people,'numbers':numbers,
+                'pairs':[{'a':a,'b':b,'n':p[0],'first':p[1],'last':p[2]} for (a,b),p in pairs.items()],
+                'years':sorted(years.items()),'calls':sum(p[0] for p in pairs.values())}
+    return cached(('network',persona,year_from,year_to),make)
 
 @app.get('/api/export/graphml')
 def export_graphml(persona:Persona='secret',predicates:str='',year_from:int|None=None,year_to:int|None=None,agencies:str=''):
