@@ -28,7 +28,12 @@ const assert = require('node:assert/strict');
   // Network: three views over one selection and one period.
   await page.locator('.nav[data-view=network]').click();
   await page.waitForFunction(()=>document.querySelectorAll('#nv-canvas .nv-org').length>=3);
-  assert.match(await page.locator('#nv-side').innerText(), /Who talks across/);
+  // The last Workspace question has already set the views: its organization and its year.
+  assert.match(await page.locator('#nv-focus').innerText(), /Who led Bruma del Cobre in 2021\?/);
+  assert.match(await page.locator('#nv-period').innerText(), /2021/);
+  assert.match(await page.locator('#nv-side').innerText(), /Bruma del Cobre/);
+  await page.locator('#nv-focus [data-nvreset]').click();
+  await page.waitForFunction(()=>/Who talks across/.test(document.querySelector('#nv-side').textContent));
   await page.locator('#nv-years [data-year="2016"]').click();
   await page.waitForFunction(()=>/2016/.test(document.querySelector('#nv-period').textContent));
   await page.locator('#nv-tabs [data-nv=calls]').click();

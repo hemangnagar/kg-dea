@@ -58,6 +58,7 @@
     if (!NV.data) return;
     document.querySelectorAll('#nv-tabs button').forEach(b => b.classList.toggle('active', b.dataset.nv === NV.view));
     $('#nv-question').textContent = QUESTIONS[NV.view][1];
+    const f = $('#nv-focus'); f.classList.toggle('hide', !NV.q); if (NV.q) f.innerHTML = `Set from your question: <b>${esc(NV.q)}</b> <button class="preset" data-nvreset="1">Show everything</button>`;
     drawYears();
     if (NV.view === 'orgs') drawOrgs(); else if (NV.view === 'calls') drawCalls(); else await drawPeople();
     const h = $('#nv-canvas').getBoundingClientRect().height; if (h > 200) $('#nv-side').style.maxHeight = Math.round(h) + 'px';
@@ -132,7 +133,7 @@
     // One label per pair of organizations: the edges that cross a boundary are the ones that get words.
     Object.entries(pairTotals).sort((a, b) => a[1] - b[1]).forEach(([k, n]) => {
       const [a, b] = k.split('|'), A = oc[a], B = oc[b], [g1, g2] = gates(a, b), t = 0.4, u = 1 - t, bz = (p0, p1, p2, p3) => u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
-      const x = bz(A.x, g1.x, g2.x, B.x), y = bz(A.y, g1.y, g2.y, B.y), txt = plural(n, 'call'), w = txt.length * 6.3 + 14;
+      const x = bz(A.x, g1.x, g2.x, B.x), y = bz(A.y, g1.y, g2.y, B.y), txt = plural(n, 'call'), w = txt.length * 7 + 16;
       const on = so ? a === so || b === so : sp ? byId[sp].domain === a || byId[sp].domain === b : true;
       s += `<g opacity="${on ? 1 : 0.25}"><rect x="${(x - w / 2).toFixed(1)}" y="${(y - 10).toFixed(1)}" width="${w.toFixed(1)}" height="19" rx="9.5" class="nv-pill" stroke="${AMBER()}"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="nv-pilltext" fill="${AMBER()}">${txt}</text><title>${esc(byId[a].name)} and ${esc(byId[b].name)}: ${txt} between their people</title></g>`;
     });
@@ -295,8 +296,9 @@
   function go(view) { NV.view = view; draw(); }
   const net = $('#network');
   net.addEventListener('click', e => {
-    const t = e.target.closest('[data-nv],[data-nvgo],[data-nvclear],[data-p],[data-o],#nv-allyears');
+    const t = e.target.closest('[data-nv],[data-nvgo],[data-nvclear],[data-nvreset],[data-p],[data-o],#nv-allyears');
     if (!t) { if (e.target.closest('#nv-canvas') && NV.view !== 'people' && NV.sel) { NV.sel = null; draw(); } return; }
+    if (t.dataset.nvreset) { NV.q = null; NV.sel = null; NV.person = null; NV.view = 'orgs'; setPeriod(null); return; }
     if (t.id === 'nv-allyears') { setPeriod(null); return; }
     if (t.dataset.nv) { go(t.dataset.nv); return; }
     if (t.dataset.nvgo) { go(t.dataset.nvgo); return; }
@@ -317,7 +319,17 @@
 
   window.NV = {
     open() { if (!NV.loaded) load(); else draw(); },
-    reset() { NV.loaded = false; NV.data = null; NV.sel = null; NV.person = null; if (!net.classList.contains('hide')) load(); },
+    reset() { NV.loaded = false; NV.data = null; NV.sel = null; NV.person = null; NV.q = null; if (!net.classList.contains('hide')) load(); },
+    // Called after every Workspace answer: point all three views at what the question was about, and load it in the background.
+    focus(question, entities) {
+      const years = (question.match(/\b(?:201\d|202[0-7])\b/g) || []).map(Number), ents = entities || [];
+      const person = ents.find(e => e.kind === 'person'), org = ents.find(e => e.kind === 'organization');
+      if (!person && !org && !years.length) return;
+      NV.q = question; NV.sel = person ? person.id : org ? org.id : null; NV.person = person ? person.id : null;
+      NV.from = years.length ? Math.min(...years) : null; NV.to = years.length ? Math.max(...years) : null;
+      NV.view = /\b(call|calls|called|phone|phones|talk|talks|talked|contact|contacts|contacted|spoke|speak)\b/i.test(question) ? 'calls' : person ? 'people' : 'orgs';
+      load();
+    },
     state: NV,
   };
   if (!net.classList.contains('hide')) window.NV.open(); // Network was clicked before this file finished loading
