@@ -320,4 +320,5 @@
     reset() { NV.loaded = false; NV.data = null; NV.sel = null; NV.person = null; if (!net.classList.contains('hide')) load(); },
     state: NV,
   };
+  if (!net.classList.contains('hide')) window.NV.open(); // Network was clicked before this file finished loading
 })();
