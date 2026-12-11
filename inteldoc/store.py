@@ -1,3 +1,5 @@
+import contextvars
+import json
 import sqlite3
 import os
 from pathlib import Path
@@ -7,8 +9,56 @@ from .world import ROOT
 DB = Path(os.getenv('INTELDOC_CORPUS_DIR', str(ROOT/'corpus'))).resolve()/'manifest.sqlite'
 SPEND_DB = ROOT/'corpus/manifest.sqlite' if os.getenv('INTELDOC_CORPUS_DIR') else None
 
+# Datasets. The corpus above is the default one, named 'synthetic'. More are listed in INTELDOC_DATASETS as
+# name=directory pairs separated by commas; each directory holds its own manifest.sqlite and, when it is not built
+# from the world file, a world.json and a dataset.json (label, synthetic, predicate_groups, documents_dir).
+DEFAULT = 'synthetic'
+_ACTIVE = contextvars.ContextVar('inteldoc_dataset', default=DEFAULT)
+
+
+def datasets():
+    """{name: directory} for every dataset this process serves; the default corpus comes first."""
+    out = {DEFAULT: DB.parent}
+    for item in os.getenv('INTELDOC_DATASETS', '').split(','):
+        name, _, path = item.strip().partition('=')
+        if name and path and name != DEFAULT:
+            out[name] = Path(path).resolve()
+    return out
+
+
+def dataset():
+    """Name of the dataset the current request (or script) is reading."""
+    return _ACTIVE.get()
+
+
+def select(name):
+    """Make `name` the dataset for the current context. Returns a token for reset(). KeyError when unknown."""
+    if name not in datasets():
+        raise KeyError(name)
+    return _ACTIVE.set(name)
+
+
+def reset(token):
+    _ACTIVE.reset(token)
+
+
 def data_root():
-    return DB.parent
+    return datasets()[dataset()]
+
+
+def active_db():
+    return DB if dataset() == DEFAULT else data_root()/'manifest.sqlite'
+
+
+def dataset_info(name=None):
+    """What the interface needs to know about a dataset: its label and whether it is made up."""
+    name = name or dataset()
+    info = {'id': name, 'label': 'Synthetic data (cables and call records)' if name == DEFAULT else name, 'synthetic': name == DEFAULT}
+    path = datasets()[name]/'dataset.json'
+    if name != DEFAULT and path.exists():
+        info.update(json.loads(path.read_text()))
+        info['id'] = name
+    return info
 
 def use_dataset(path):
     global DB, SPEND_DB
@@ -18,12 +68,12 @@ def use_dataset(path):
 
 @contextmanager
 def connect_spend():
-    with connect(SPEND_DB) as db:
+    with connect(SPEND_DB or DB) as db:
         yield db
 
 @contextmanager
 def connect(path=None):
-    path = path or DB
+    path = path or active_db()
     path.parent.mkdir(parents=True,exist_ok=True)
     db=sqlite3.connect(path,timeout=30)
     db.row_factory=sqlite3.Row
@@ -39,6 +89,10 @@ def connect(path=None):
     CREATE INDEX IF NOT EXISTS cdr_parties ON cdr(caller_person,callee_person,call_start);
     CREATE TABLE IF NOT EXISTS alias_overrides(entity TEXT,alias TEXT,added_by TEXT,added_at TEXT,PRIMARY KEY(entity,alias));
     CREATE TABLE IF NOT EXISTS mark_overrides(cable TEXT,paragraph INTEGER,classification TEXT,controls TEXT,original_classification TEXT,original_controls TEXT,PRIMARY KEY(cable,paragraph));
+    CREATE TABLE IF NOT EXISTS evidence_extra(rid INTEGER PRIMARY KEY,quote TEXT,n INTEGER);
+    CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,date TEXT,subject TEXT,sender TEXT,recipients TEXT,cc TEXT,agency TEXT,folder TEXT,path TEXT);
+    CREATE TABLE IF NOT EXISTS flags(document TEXT,flag TEXT,quote TEXT);
+    CREATE INDEX IF NOT EXISTS flags_document ON flags(document);
     ''')
     try:
         yield db

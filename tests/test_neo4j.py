@@ -83,4 +83,4 @@ def test_cypher_console_is_read_only(web):
     assert c.post('/api/cypher', json={'query': 'MATCH (n) DETACH DELETE n'}).status_code == 400
     assert c.post('/api/cypher', json={'query': 'MATCH (n) RETURN n LIMIT 1', 'persona': 'unclassified'}).status_code == 403
     assert c.post('/api/cypher', json={'query': 'this is not cypher'}).status_code == 400
-    assert c.post('/api/cypher', json={'query': 'MATCH (n:Entity) RETURN count(n) AS n'}).json()['rows'] == [[1253]]
+    assert c.post('/api/cypher', json={'query': "MATCH (n:Entity {dataset: 'synthetic'}) RETURN count(n) AS n"}).json()['rows'] == [[1253]]

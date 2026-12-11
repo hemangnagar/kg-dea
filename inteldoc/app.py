@@ -24,39 +24,67 @@ app=FastAPI(title='Knowledge Graph / Synthetic intelligence workbench',version='
 auth.install(app)
 Persona=Literal['secret','unclassified']
 
+class DatasetChoice:
+    """Each request reads one dataset: the X-Dataset header, else the dataset query parameter, else the default
+    corpus. Everything below reaches the data through store.connect() and world(), which follow this choice."""
+    def __init__(self,app):self.app=app
+    async def __call__(self,scope,receive,send):
+        if scope['type']!='http':return await self.app(scope,receive,send)
+        from urllib.parse import parse_qs
+        name=dict(scope.get('headers') or []).get(b'x-dataset',b'').decode('latin-1').strip() or (parse_qs(scope.get('query_string',b'').decode('latin-1')).get('dataset') or [''])[0]
+        if not name:return await self.app(scope,receive,send)
+        try:token=store.select(name)
+        except KeyError:
+            await send({'type':'http.response.start','status':404,'headers':[(b'content-type',b'application/json')]})
+            return await send({'type':'http.response.body','body':b'{"detail":"No such dataset"}'})
+        try:await self.app(scope,receive,send)
+        finally:store.reset(token)
+app.add_middleware(DatasetChoice)
+
 @lru_cache
-def world():return load_world()
+def _world(name,root):
+    path=Path(root)/'world.json'
+    return json.loads(path.read_text()) if name!=store.DEFAULT and path.exists() else load_world()
+def world():return _world(store.dataset(),str(store.data_root()))
+world.cache_clear=_world.cache_clear
 import threading
-_CACHE={}; _CACHE_LOCK=threading.Lock()
+_CACHES={}; _CACHE_LOCK=threading.Lock()
 
 import time
-_VERSION={'at':0.0,'value':None}
+_VERSIONS={}
 def current_version():
     """(dataset path, re-mark version, alias version). Re-read at most every 0.3 s: hot paths call this per row."""
-    now=time.monotonic()
-    if now-_VERSION['at']>0.3 or _VERSION['value'] is None or _VERSION['value'][0]!=str(store.DB):
-        _VERSION['value']=(str(store.DB),marks.version(),aliases.version()); _VERSION['at']=now
-    return _VERSION['value']
+    now=time.monotonic(); v=_VERSIONS.setdefault(store.dataset(),{'at':0.0,'value':None})
+    if now-v['at']>0.3 or v['value'] is None or v['value'][0]!=str(store.active_db()):
+        v['value']=(str(store.active_db()),marks.version(),aliases.version()); v['at']=now
+    return v['value']
 
 def bump_version():
     """Call after writing an override so the next request sees it at once."""
-    _VERSION['at']=0.0
+    for v in _VERSIONS.values():v['at']=0.0
 
 def cached(key,make):
-    """Per-process memo keyed on the re-mark version: the evidence table is static at runtime, only the marks move."""
+    """Per-process memo, one per dataset, keyed on the re-mark version: the evidence table is static at runtime, only the marks move."""
     version=current_version()
     with _CACHE_LOCK:
-        if _CACHE.get('version')!=version:
-            _CACHE.clear(); _CACHE['version']=version
-        hit=_CACHE.get(key)
+        cache=_CACHES.setdefault(store.dataset(),{})
+        if cache.get('version')!=version:
+            cache.clear(); cache['version']=version
+        hit=cache.get(key)
     if hit is not None:return hit
     value=make()
     with _CACHE_LOCK:
-        if _CACHE.get('version')==version:_CACHE[key]=value
+        if cache.get('version')==version:cache[key]=value
     return value
 
 @lru_cache
-def base_entities():return {e['id']:e for e in world()['entities']}
+def _base_entities(name,root):return {e['id']:e for e in world()['entities']}
+def base_entities():return _base_entities(store.dataset(),str(store.data_root()))
+base_entities.cache_clear=_base_entities.cache_clear
+
+def large():
+    """A dataset too big to draw or scan whole: views take its best-connected part instead."""
+    return len(base_entities())>5000
 
 def entities():
     """World entities with analyst-added aliases merged in (cached per alias version)."""
@@ -68,10 +96,11 @@ def entities():
             if id in out:out[id]={**out[id],'aliases':list(out[id]['aliases'])+[a for a in names if a not in out[id]['aliases']],'added_aliases':names}
         return out
     return cached(('entities',),make)
-entities.cache_clear=lambda:(base_entities.cache_clear(),domain_of.cache_clear(),_CACHE.clear(),bump_version())  # tests switch worlds between fixtures
+entities.cache_clear=lambda:(base_entities.cache_clear(),domain_of.cache_clear(),_CACHES.clear(),bump_version())  # tests switch worlds between fixtures
 
+def domain_of():return _domain_of(store.dataset(),str(store.data_root()))
 @lru_cache
-def domain_of():
+def _domain_of(name,root):
     """Entity id -> organization id (the organization's own graph, or 'domain', the entity belongs to). Person: current
     organization; company: its owner's; asset: its operator; event: the organization it was sampled for. Others: none."""
     w=world(); ents=base_entities(); out={}
@@ -84,6 +113,7 @@ def domain_of():
     for ev in w['events']:
         if ev.get('org'):out[ev['id']]=ev['org']
     return out
+domain_of.cache_clear=_domain_of.cache_clear
 
 def domain_trail(facts):
     """Which organizations' graphs an answer touches, and the facts that cross from one into another."""
@@ -106,7 +136,7 @@ def visible(persona):
     """Evidence rows this persona may see. Cached per process; rows are shared, so callers must not mutate them."""
     def make():
         with connect() as db:
-            rows=[dict(r) for r in db.execute("SELECT * FROM evidence").fetchall()]
+            rows=[dict(r) for r in db.execute("SELECT e.*,x.quote,x.n FROM evidence e LEFT JOIN evidence_extra x ON x.rid=e.rowid").fetchall()]
         # Runtime re-marks (demo control) apply before the persona filter, so a downgraded paragraph becomes visible
         # and an upgraded one disappears for the Unclassified persona. Both demo personas share agency NTK profiles;
         # partner data under LES handling is modelled as unavailable to the Unclassified // FOUO demo persona.
@@ -134,7 +164,7 @@ def rows_by_rid():
     """Evidence rows keyed by SQLite rowid, with runtime re-marks applied (cached per override version)."""
     def make():
         with connect() as db:
-            raw=[dict(r) for r in db.execute("SELECT rowid AS rid,* FROM evidence").fetchall()]
+            raw=[dict(r) for r in db.execute("SELECT e.rowid AS rid,e.*,x.quote,x.n FROM evidence e LEFT JOIN evidence_extra x ON x.rid=e.rowid").fetchall()]
         rids=[r.pop('rid') for r in raw]
         return dict(zip(rids,marks.apply(raw)))
     return cached(('byrid',),make)
@@ -158,9 +188,10 @@ def compact(rows,limit=60):
         if key not in grouped:grouped[key]={**r,'mark':marking.label(r['classification'],r['controls']),'citations':[],'count':0,'agencies':[]}
         item=grouped[key]
         citation={'cable':r['cable'],'paragraph':r['paragraph'],'mark':marking.label(r['classification'],r['controls'])}
-        item['count']+=1
+        if r.get('quote'):citation['quote']=r['quote']
+        item['count']+=r.get('n') or 1
         if r['agency'] not in item['agencies']:item['agencies'].append(r['agency'])
-        if len(item['citations'])<3 and citation not in item['citations']:item['citations'].append(citation)
+        if r['cable'] and len(item['citations'])<3 and citation not in item['citations']:item['citations'].append(citation)
     return list(grouped.values())[:limit]
 
 def build_id():
@@ -174,7 +205,7 @@ def prioritised(facts,ids):
     """Order facts for an answer about `ids`: what touches them first, structure before events before identifiers
     before calls, newest first within each. Without this a well-connected entity's answer is its 24 newest edges,
     which are usually phone calls two hops away."""
-    rank={p:i for i,g in enumerate(['structure','events','identifiers','communications']) for p in PREDICATE_GROUPS[g]}
+    rank={p:i for i,g in enumerate(['structure','events','identifiers','communications']) for p in predicate_groups().get(g,[])}
     wanted=set(ids)
     return sorted(facts,key=lambda f:(not (f['subject'] in wanted or f['object'] in wanted),rank.get(f['predicate'],1)))  # stable: keeps newest-first
 
@@ -188,8 +219,14 @@ def views_js():
 
 @app.get('/api/health')
 def health():
-    with connect() as db:n=db.execute("SELECT count(*) FROM cables WHERE state='validated'").fetchone()[0]
-    return {'status':'ok' if n else 'empty','validated':n,'synthetic':True}
+    return {'status':'ok' if document_count() else 'empty','validated':document_count(),'synthetic':store.dataset_info()['synthetic'],'dataset':store.dataset()}
+
+def document_count():
+    """Source documents in this dataset: validated cables, or the documents table of a dataset that has no cables."""
+    def make():
+        with connect() as db:
+            return db.execute("SELECT count(*) FROM cables WHERE state='validated'").fetchone()[0] or db.execute('SELECT count(*) FROM documents').fetchone()[0]
+    return cached(('documents',),make)
 
 @app.get('/api/stats')
 def stats(persona:Persona='secret'):
@@ -197,7 +234,7 @@ def stats(persona:Persona='secret'):
         rows=visible(persona)
         with connect() as db:
             states=dict(db.execute('SELECT state,count(*) FROM cables GROUP BY state'))
-        return {'documents':states.get('validated',0),'entities':len(allowed_ids(persona)),'facts':len(compact(rows,100000)),'states':states,'events':len(world()['events'])}
+        return {'documents':document_count(),'entities':len(allowed_ids(persona)),'facts':len(compact(rows,10**9)),'states':states,'events':len(world()['events'])}
     counts=cached(('stats',persona),make)
     with connect_spend() as db:
         spend=db.execute('SELECT COALESCE(sum(COALESCE(actual,reserved)),0) FROM spend').fetchone()[0]
@@ -213,13 +250,37 @@ class Question(BaseModel):
     persona:Persona='secret'
     entity_id:str|None=None
 
+YEARS=r'\b(?:199\d|20[01]\d|202[0-7])\b'
+
+def name_index():
+    """Lower-cased name or alias (three characters or more) -> entity ids, best-connected first."""
+    def make():
+        degree={}
+        for r in visible('secret'):
+            for k in ('subject','object'):degree[r[k]]=degree.get(r[k],0)+1
+        out={}
+        for e in sorted(entities().values(),key=lambda e:-degree.get(e['id'],0)):
+            for n in {e['name'].casefold()}|{a.casefold() for a in e['aliases']}:
+                if len(n)>=3:out.setdefault(' '.join(re.findall(r"[\w@.&'-]+",n)),[]).append(e['id'])
+        return out
+    return cached(('names',),make)
+
 def retrieve(body:Question):
     """Deterministic two-hop retrieval shared by the Investigate and Workspace pages."""
     rows=visible(body.persona)
     allowed=allowed_ids(body.persona)
     text=body.question.casefold()
     hits={}
-    for e in entities().values():
+    if large():
+        # Thousands of names, many of them short: match whole words through an index instead of scanning for substrings.
+        words=re.findall(r"[\w@.&'-]+",text); index=name_index()
+        for size in range(min(6,len(words)),0,-1):
+            for i in range(len(words)-size+1):
+                phrase=' '.join(words[i:i+size])
+                for id in index.get(phrase,())[:20]:
+                    if id in allowed and len(phrase)>len(hits.get(id,'')):hits[id]=phrase
+    else:
+      for e in entities().values():
         if e['id'] in allowed:
             found=[n for n in [e['name']]+e['aliases'] if n.casefold() in text]
             if found:hits[e['id']]=max(found,key=len)
@@ -228,7 +289,7 @@ def retrieve(body:Question):
     if body.entity_id:
         matches=[entities()[body.entity_id]] if body.entity_id in allowed else []
     ids=[e['id'] for e in matches]
-    years=re.findall(r'\b(?:201\d|202[0-7])\b',text)
+    years=re.findall(YEARS,text)
     if years:
         lo,hi=min(years)+'-01-01',max(years)+'-12-31'
         rows=[r for r in rows if (r['date']<=hi and (r['until_date']>lo if r['until_date'] else r['date']>=lo))]
@@ -250,9 +311,9 @@ def retrieve(body:Question):
     if asks('control','controls','controlled'):selected=near([r for r in selected if r['predicate']=='controls'])
     if asks('member','members','membership'):selected=near([r for r in selected if r['predicate'] in ('member_of','leads')])
     if asks('owner','owners','owns','owned','nominee'):selected=near([r for r in selected if r['predicate'] in ('owns','nominee_for')])
-    if asks('call','called','calls','phone','phoned','spoke','talk','talked'):
+    if asks('call','called','calls','phone','phoned','spoke','talk','talked','email','emails','emailed','wrote'):
         # A call question is about someone: with no recognised name or number there is nothing to answer.
-        selected=[r for r in rows if r['predicate']=='called' and (r['subject'] in ids or r['object'] in ids)] if ids else []
+        selected=[r for r in rows if r['predicate'] in predicate_groups().get('communications',[]) and (r['subject'] in ids or r['object'] in ids)] if ids else []
     if ids and not any(asked):
         # An open question about a named entity ("Who is X?", "What happened in Y in 2020?"): lead with what touches it.
         facts=prioritised(compact(selected,10**6),ids)[:24]
@@ -260,7 +321,7 @@ def retrieve(body:Question):
         facts=compact(selected,24)
     ambiguity=len(matches)>1 and not body.entity_id and any(len([e for e in matches if alias in e['aliases']])>1 for entity in matches for alias in entity['aliases'] if alias.casefold() in text)
     if ambiguity:facts=[]
-    summary=('This alias identifies more than one fictional person. Select an entity below to disambiguate.' if ambiguity else f'Found {len(facts)} supported relationships in the accessible reporting. Each statement below links to its original paragraph.' if facts else 'No supported relationships were found in the accessible reporting. Try a canonical entity name, place, or a sample question.')
+    summary=('This name identifies more than one person.' if ambiguity and not store.dataset_info()['synthetic'] else 'This alias identifies more than one fictional person. Select an entity below to disambiguate.' if ambiguity else f'Found {len(facts)} supported relationships in the accessible reporting. Each statement below links to its original paragraph.' if facts else 'No supported relationships were found in the accessible reporting. Try a canonical entity name, place, or a sample question.')
     return {'summary':summary,'facts':facts,'entities':matches,'related_entities':[entities()[id] for id in sorted({f[k] for f in facts for k in ['subject','object']})],'ambiguous':ambiguity,'allowed':allowed}
 
 @app.post('/api/query')
@@ -312,7 +373,10 @@ def brief(body:Question):
         with connect() as db:
             for cid in cable_ids:
                 row=db.execute("SELECT record FROM cables WHERE id=? AND state='validated'",(cid,)).fetchone()
-                if not row:continue
+                if not row:
+                    d=db.execute('SELECT * FROM documents WHERE id=?',(cid,)).fetchone()
+                    if d:cables.append({'id':cid,'agency':d['agency'],'date':d['date'],'subject':d['subject'],'paragraphs':1,'classification':'U'})
+                    continue
                 c=Cable.model_validate_json(row[0])
                 open_doc=body.persona=='secret' or c.classification=='U'
                 cables.append({'id':cid,'agency':c.agency,'date':str(c.report_date),'subject':c.subject if open_doc else 'Accessible portion of synthetic reporting','paragraphs':len(c.paragraphs),'classification':c.classification})
@@ -327,7 +391,7 @@ def brief(body:Question):
                 e=entities()[f[k]]
                 if e['kind']=='person':people.add(e['id'])
                 elif e['kind']=='event':people|={x['id'] for x in by_event.get(e['id'],{}).get('participants',[]) if entities().get(x['id'],{}).get('kind')=='person'}
-        years=re.findall(r'\b(?:201\d|202[0-7])\b',body.question)
+        years=re.findall(YEARS,body.question)
         lo,hi=(min(years)+'-01-01',max(years)+'-12-31T23:59:59') if years else ('0000','9999')
         cited_ids={c.replace('FBI-CDR-','') for c in call_ids}
         with connect() as db:
@@ -348,7 +412,7 @@ def brief(body:Question):
     paragraphs=[]; mode='Composed from the graph facts'; model=None
     if facts and not r['ambiguous']:
         cfg=load_config(); provider,settings=brief_provider(cfg)
-        key=(body.question.strip().casefold(),body.persona,marks.version(),bool(provider))
+        key=(store.dataset(),body.question.strip().casefold(),body.persona,marks.version(),bool(provider))
         if key in BRIEFS:
             paragraphs,mode,model=BRIEFS[key]
         else:
@@ -365,6 +429,9 @@ def brief(body:Question):
                         mode=f'Model brief unavailable ({type(e).__name__}); composed from the graph facts instead'
             if not paragraphs:
                 paragraphs=narrate.compose(body.question,facts,names,body.persona,len(cable_ids),agencies,len(call_ids))
+                noun=store.dataset_info().get('document_noun')
+                if noun:  # the composer speaks of cables; this dataset's documents are something else
+                    for p in paragraphs:p['text']=re.sub(r'\bcable(s?)\b',lambda m:noun+m.group(1),p['text']).replace(f'{noun}s reported by',f'{noun}s from the mailboxes of').replace(f'{noun} reported by',f'{noun} from the mailbox of')
             if provider is None or model:  # cache only what will not improve on a retry
                 if len(BRIEFS)>500:BRIEFS.clear()
                 BRIEFS[key]=(paragraphs,mode,model)
@@ -487,7 +554,7 @@ def timeline(id:str,persona:Persona='secret'):
 @app.get('/api/cables/{id}')
 def cable(id:str,persona:Persona='secret'):
     with connect() as db:r=db.execute("SELECT record FROM cables WHERE id=? AND state='validated'",(id,)).fetchone()
-    if not r:raise HTTPException(404,'No accessible cable')
+    if not r:return source_document(id)
     c=Cable.model_validate_json(r[0])
     current=marks.overrides(); remarked=set()
     for p in c.paragraphs:
@@ -505,6 +572,35 @@ def cable(id:str,persona:Persona='secret'):
             calls.append({**item,'a_name':entities()[item['a']]['name'],'b_name':entities()[item['b']]['name'],'records':[{**r,'caller_name':entities()[r['caller']]['name'] if r['caller'] in entities() else r['caller']} for r in item['records']]})
     open_doc=persona=='secret' or document_class=='U'
     return {'id':id,'agency':c.agency,'date':str(c.report_date),'subject':c.subject if open_doc else 'Accessible portion of synthetic reporting','place':c.place,'source':c.source_id if open_doc else 'Withheld','reliability':c.reliability if open_doc else 'Withheld','paragraphs':[{'number':p.number,'mark':marking.label(p.classification,p.controls),'classification':p.classification,'text':p.text,'remarked':p.number in remarked} for p in visible_p],'redacted':len(c.paragraphs)-len(visible_p),'synthetic':True,'corroborating_calls':calls,'remarkable':persona=='secret'}
+
+def source_document(id):
+    """A document of a dataset that has no cables (an email): its header, the sentences facts were read from, and
+    its text when the dataset's documents_dir holds the file. Shaped like a cable so the same viewer shows it."""
+    with connect() as db:
+        d=db.execute('SELECT * FROM documents WHERE id=?',(id,)).fetchone()
+        if not d:raise HTTPException(404,'No accessible cable')
+        quotes=[dict(q) for q in db.execute('SELECT e.subject,e.predicate,e.object,x.quote FROM evidence e JOIN evidence_extra x ON x.rid=e.rowid WHERE e.cable=? AND x.quote IS NOT NULL',(id,))]
+        flags=[dict(f) for f in db.execute('SELECT flag,quote FROM flags WHERE document=?',(id,))]
+    ents=entities()
+    for q in quotes:q.update(subject_name=ents[q['subject']]['name'],object_name=ents[q['object']]['name'])
+    text=document_text(d['path'])
+    body=text if text is not None else '\n\n'.join(dict.fromkeys(q['quote'] for q in quotes+flags)) or 'The text of this document is not connected to this server.'
+    return {'id':id,'kind':'email','agency':d['agency'],'date':d['date'],'subject':d['subject'] or '(no subject)','place':'','source':d['sender'],'reliability':'',
+            'from':d['sender'],'to':[x for x in (d['recipients'] or '').split(', ') if x],'cc':[x for x in (d['cc'] or '').split(', ') if x],'folder':d['folder'],
+            'paragraphs':[{'number':0,'mark':marking.OPEN,'classification':'U','text':body,'remarked':False}],'full_text':text is not None,'quotes':quotes,'flags':flags,
+            'redacted':0,'synthetic':False,'corroborating_calls':[],'remarkable':False}
+
+def document_text(path):
+    """Body of a source email from the dataset's documents_dir, or None when the directory or file is not there."""
+    root=store.dataset_info().get('documents_dir')
+    if not root or not path:return None
+    base=Path(root).resolve(); file=(base/path).resolve()
+    if base not in file.parents or not file.is_file():return None
+    import email
+    msg=email.message_from_bytes(file.read_bytes())
+    part=next((p for p in msg.walk() if p.get_content_type()=='text/plain'),msg)
+    raw=part.get_payload(decode=True) or b''
+    return raw.decode(part.get_content_charset() or 'utf-8','replace').strip()
 
 @app.get('/api/cables/{id}/xml')
 def xml(id:str,persona:Persona='secret'):
@@ -529,6 +625,7 @@ def cdr_record(record_id:str,persona:Persona='secret'):
 
 @app.get('/api/scorecard')
 def scorecard():
+    if not store.dataset_info()['synthetic']:return {'available':False,'reason':'The scorecard measures the synthetic corpus against its generator; this dataset has no generator.'}
     s=score()
     if s.get('partner_cdr'):s['partner_cdr']={**s['partner_cdr'],'handling':marking.RESTRICTED}
     return s
@@ -537,7 +634,7 @@ def scorecard():
 def world_summary():
     w=world(); by_id=entities()
     organizations=[]
-    for o in w['entities']:
+    for o in (top_organizations(40) if large() else w['entities']):
         if o['kind']!='organization':continue
         organizations.append({'id':o['id'],'name':o['name'],'base':o['place'],'founded':o.get('founded'),'profile':o.get('profile',''),
             'leadership':[{'person':by_id[l['person']]['name'],'from':l['from'],'to':l['to'],'secret_only':bool(l.get('secret_only'))} for l in o.get('leadership',[])],
@@ -560,7 +657,7 @@ def runtime():
         authored=db.execute("SELECT count(*) FROM cables WHERE state='validated' AND record LIKE '%\"authored\":true%'").fetchone()[0]
     generated=json.loads(row[0]) if row else {}
     store_info=neo.info()
-    return {'build':BUILD,'personas':marking.PERSONAS,'graph_store':f"Neo4j {store_info['version']} ({store_info['edition']})" if store_info else 'SQLite edge list, in memory','neo4j':store_info,
+    return {'build':BUILD,'dataset':store.dataset_info(),'datasets':[store.dataset_info(n) for n in store.datasets()],'predicate_groups':predicate_groups(),'personas':marking.PERSONAS,'graph_store':f"Neo4j {store_info['version']} ({store_info['edition']})" if store_info else 'SQLite edge list, in memory','neo4j':store_info,
             'query_provider':cfg.get('query_provider','offline'),
             'narrative_provider':generated.get('provider') or cfg.get('provider','offline'),
             'extraction':generated.get('extraction') or cfg.get('extraction','deterministic'),
@@ -573,10 +670,24 @@ PREDICATE_GROUPS={'structure':['leads','member_of','controls','allied_with','spl
                   'events':['participated_in','linked_to','occurred_at','transited','supported','involved_in','arrested_in','killed_in','extradited_in','released_in','elected_in','removed_in','paid_in','designated_in'],
                   'identifiers':['uses'],'communications':['called']}
 
+def predicate_groups():
+    """The relationship families the filters and views use; a dataset may name its own in dataset.json."""
+    return store.dataset_info().get('predicate_groups') or PREDICATE_GROUPS
+
+def top_organizations(limit):
+    """The organizations with the most evidence, for views that cannot show every one of a large dataset."""
+    def make():
+        ents=entities(); n={}
+        for r in visible('secret'):
+            for k in ('subject','object'):
+                if ents[r[k]]['kind']=='organization':n[r[k]]=n.get(r[k],0)+1
+        return [ents[i] for i in sorted(n,key=lambda i:-n[i])]
+    return cached(('toporgs',),make)[:limit]
+
 def filtered_rows(persona,predicates='',year_from=None,year_to=None,agencies='',kinds=''):
     rows=visible(persona)
     preds={x for x in predicates.split(',') if x}
-    for group,members in PREDICATE_GROUPS.items():
+    for group,members in predicate_groups().items():
         if group in preds:preds|=set(members)
     if preds:rows=[r for r in rows if r['predicate'] in preds]
     agency_set={x for x in agencies.split(',') if x}
@@ -595,12 +706,12 @@ def explore_graph(persona:Persona='secret',center:str='',hops:int=1,predicates:s
     hops=max(1,min(hops,3)); limit=max(10,min(limit,1500))
     rows=filtered_rows(persona,predicates,year_from,year_to,agencies,kinds)
     allowed=allowed_ids(persona)
-    centers=[c for c in center.split(',') if c] if center else [e['id'] for e in entities().values() if e['kind']=='organization']
+    centers=[c for c in center.split(',') if c] if center else [e['id'] for e in (top_organizations(6) if large() else entities().values()) if e['kind']=='organization']
     centers=[c for c in centers if c in allowed]
     if center and not centers:raise HTTPException(404,'No accessible entity')
     if centers:
         preds={x for x in predicates.split(',') if x}
-        for group,members in PREDICATE_GROUPS.items():
+        for group,members in predicate_groups().items():
             if group in preds:preds|=set(members)
         window={'lo':f'{year_from or 2010}-01-01','hi':f'{year_to or 2027}-12-31'} if (year_from or year_to) else {}
         selected=graph_rows(persona,centers,hops,rows,predicates=preds or None,agencies={x for x in agencies.split(',') if x} or None,kinds={x for x in kinds.split(',') if x} or None,**window)
@@ -614,7 +725,7 @@ def explore_graph(persona:Persona='secret',center:str='',hops:int=1,predicates:s
     for f in facts:
         for k in ['subject','object']:degree[f[k]]=degree.get(f[k],0)+1
     nodes=[{**public_entity(i),'degree':degree[i],'center':i in touching} for i in sorted(degree)]
-    return {'nodes':nodes,'edges':facts,'centers':centers,'total_edges':unique,'citations':len(selected),'truncated':truncated,'predicate_groups':PREDICATE_GROUPS}
+    return {'nodes':nodes,'edges':facts,'centers':centers,'total_edges':unique,'citations':len(selected),'truncated':truncated,'predicate_groups':predicate_groups()}
 
 @app.get('/api/network')
 def network(persona:Persona='secret',year_from:int|None=None,year_to:int|None=None):
@@ -626,9 +737,9 @@ def network(persona:Persona='secret',year_from:int|None=None,year_to:int|None=No
         pairs={}
         for r in filtered_rows(persona,'communications',year_from,year_to):
             k=tuple(sorted((r['subject'],r['object'])))
-            p=pairs.setdefault(k,[0,r['date'],r['date']]); p[0]+=1; p[1]=min(p[1],r['date']); p[2]=max(p[2],r['date'])
+            p=pairs.setdefault(k,[0,r['date'],r['date']]); p[0]+=r.get('n') or 1; p[1]=min(p[1],r['date']); p[2]=max(p[2],r['date'])
         years={}
-        for r in filtered_rows(persona,'communications'):years[r['date'][:4]]=years.get(r['date'][:4],0)+1
+        for r in filtered_rows(persona,'communications'):years[r['date'][:4]]=years.get(r['date'][:4],0)+(r.get('n') or 1)
         calls={}
         for (a,b),p in pairs.items():
             calls[a]=calls.get(a,0)+p[0]; calls[b]=calls.get(b,0)+p[0]
@@ -648,9 +759,17 @@ def network(persona:Persona='secret',year_from:int|None=None,year_to:int|None=No
         people=[{'id':e['id'],'name':e['name'],'place':e.get('place') or '','domain':dom.get(e['id']) if dom.get(e['id']) in orgs else None,'calls':calls.get(e['id'],0)}
                 for e in ents.values() if e['kind']=='person' and e['id'] in allowed]
         numbers=[{'id':i,'name':ents[i]['name'],'calls':n} for i,n in calls.items() if ents[i]['kind']!='person']
+        truncated=False
+        if large():
+            # Too many to draw: the organizations with the most evidence, their busiest people, and the traffic among them.
+            keep={o['id'] for o in top_organizations(12)}; orgs={i:o for i,o in orgs.items() if i in keep}; truncated=True
+            people=sorted((p for p in people if p['domain'] in orgs),key=lambda p:-p['calls'])[:300]
+            for p in people:p['domain']=p['domain'] if p['domain'] in orgs else None
+            shown={p['id'] for p in people}
+            pairs=dict(sorted(((k,p) for k,p in pairs.items() if k[0] in shown and k[1] in shown),key=lambda x:-x[1][0])[:3000]); numbers=[]
         return {'orgs':list(orgs.values()),'people':people,'numbers':numbers,
                 'pairs':[{'a':a,'b':b,'n':p[0],'first':p[1],'last':p[2]} for (a,b),p in pairs.items()],
-                'years':sorted(years.items()),'calls':sum(p[0] for p in pairs.values())}
+                'years':sorted(years.items()),'calls':sum(p[0] for p in pairs.values()),'truncated':truncated}
     return cached(('network',persona,year_from,year_to),make)
 
 @app.get('/api/export/graphml')
@@ -680,7 +799,7 @@ def export_edges(persona:Persona='secret',predicates:str='',year_from:int|None=N
     w.writerow([':START_ID','subject_name',':TYPE',':END_ID','object_name','date','until','citations:int','agencies','classification','sample_cable','sample_paragraph:int'])
     ents=entities()
     for f in facts:
-        c=f['citations'][0]
+        c=(f['citations'] or [{'cable':'','paragraph':''}])[0]
         w.writerow([f['subject'],ents[f['subject']]['name'],f['predicate'],f['object'],ents[f['object']]['name'],f['date'],f['until_date'],f['count'],'|'.join(f['agencies']),f['mark'],c['cable'],c['paragraph']])
     return PlainTextResponse(out.getvalue(),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="inteldoc-{persona}-edges.csv"'})
 
