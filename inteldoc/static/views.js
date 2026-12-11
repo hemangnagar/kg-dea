@@ -21,8 +21,21 @@
   const AMBER = () => (light() ? '#b7791f' : '#e0a94a');
   const GREY = () => (light() ? '#7b8794' : '#8a97a5');
   const colorOf = id => { const e = byId[id]; return !e ? GREY() : e.kind === 'org' ? orgColor[id] : e.domain ? orgColor[e.domain] : GREY(); };
-  const period = () => (NV.from || NV.to ? (NV.from === NV.to ? String(NV.from) : `${NV.from || 2010} to ${NV.to || 2026}`) : 'all years');
+  // The years the selector offers: the synthetic world's fixed span, or for real data the unbroken run of years
+  // around the busiest one (a stray year far from the rest is a mis-dated message, not a period worth a bar).
+  const yearSpan = () => {
+    const ys = real() && NV.data ? NV.data.years.map(([y, n]) => [Number(y), n]) : [];
+    if (!ys.length) return [2010, 2026];
+    const have = new Set(ys.map(y => y[0])), peak = ys.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+    let lo = peak, hi = peak; while (have.has(lo - 1)) lo--; while (have.has(hi + 1)) hi++;
+    return [lo, hi];
+  };
+  const period = () => (NV.from || NV.to ? (NV.from === NV.to ? String(NV.from) : `${NV.from || yearSpan()[0]} to ${NV.to || yearSpan()[1]}`) : 'all years');
   const win = () => (NV.from ? '&year_from=' + NV.from : '') + (NV.to ? '&year_to=' + NV.to : '');
+  // A dataset of real emails has no call records: the same views then speak of emails.
+  const real = () => document.body.classList.contains('real-data');
+  const cw = s => (real() ? s.replace(/CALL/g, 'EMAIL').replace(/Call/g, 'Email').replace(/call/g, 'email') : s);
+  const isComm = p => (window.KG_COMM || ['called']).includes(p);
   const plural = (n, w) => `${n.toLocaleString()} ${n === 1 ? w : w === 'person' ? 'people' : w + 's'}`;
   const span = x => x.from + (x.until ? (x.until >= '2027' ? ' → now' : ' → ' + x.until) : '');
   const short = (s, n = 24) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
@@ -57,7 +70,7 @@
   async function draw() {
     if (!NV.data) return;
     document.querySelectorAll('#nv-tabs button').forEach(b => b.classList.toggle('active', b.dataset.nv === NV.view));
-    $('#nv-question').textContent = QUESTIONS[NV.view][1];
+    $('#nv-question').textContent = real() && NV.view === 'calls' ? 'Who emails whom, and when?' : QUESTIONS[NV.view][1];
     const f = $('#nv-focus'); f.classList.toggle('hide', !NV.q); if (NV.q) f.innerHTML = `Set from your question: <b>${esc(NV.q)}</b> <button class="preset" data-nvreset="1">Show everything</button>`;
     drawYears();
     if (NV.view === 'orgs') drawOrgs(); else if (NV.view === 'calls') drawCalls(); else await drawPeople();
@@ -67,15 +80,16 @@
   /* ---------- period selector: calls per year, click or drag ---------- */
   function drawYears() {
     const have = Object.fromEntries(NV.data.years); const years = [];
-    for (let y = 2010; y <= 2026; y++) years.push([y, have[y] || 0]);
+    const [lo, hi] = yearSpan();
+    for (let y = lo; y <= hi; y++) years.push([y, have[y] || 0]);
     const mx = Math.max(1, ...years.map(y => y[1])), bw = W / years.length, bh = 54;
-    const on = y => (!NV.from && !NV.to) || (y >= (NV.from || 2010) && y <= (NV.to || 2026));
+    const on = y => (!NV.from && !NV.to) || (y >= (NV.from || lo) && y <= (NV.to || hi));
     const all = !NV.from && !NV.to;
     $('#nv-years').innerHTML = years.map(([y, n], i) => {
       const h = Math.max(2, n / mx * bh), sel = on(y) && !all;
-      return `<g data-year="${y}" class="nv-year"><rect x="${i * bw}" y="0" width="${bw}" height="${bh + 24}" fill="transparent"/><rect x="${i * bw + 5}" y="${bh - h + 4}" width="${bw - 10}" height="${h}" rx="2" class="${sel ? 'on' : all ? 'all' : 'off'}"/><text x="${i * bw + bw / 2}" y="${bh + 20}" text-anchor="middle" class="nv-yl ${sel ? 'on' : ''}">${y}</text><title>${y}: ${n.toLocaleString()} calls</title></g>`;
+      return `<g data-year="${y}" class="nv-year"><rect x="${i * bw}" y="0" width="${bw}" height="${bh + 24}" fill="transparent"/><rect x="${i * bw + 5}" y="${bh - h + 4}" width="${bw - 10}" height="${h}" rx="2" class="${sel ? 'on' : all ? 'all' : 'off'}"/><text x="${i * bw + bw / 2}" y="${bh + 20}" text-anchor="middle" class="nv-yl ${sel ? 'on' : ''}">${y}</text><title>${y}: ${n.toLocaleString()} ${cw('calls')}</title></g>`;
     }).join('');
-    $('#nv-period').textContent = NV.data.years.length ? `Calls per year. Click a year, or drag across several, to narrow every view. Showing ${period()}.` : `Call records are not available at this access level. Click a year, or drag across several, to narrow every view. Showing ${period()}.`;
+    $('#nv-period').textContent = NV.data.years.length ? `${cw('Calls')} per year. Click a year, or drag across several, to narrow every view. Showing ${period()}.` : `${real() ? 'No emails carry a date.' : 'Call records are not available at this access level.'} Click a year, or drag across several, to narrow every view. Showing ${period()}.`;
     $('#nv-allyears').disabled = all;
   }
   let dragYear = null;
@@ -118,7 +132,7 @@
     const gates = (a, b) => { const A = oc[a], B = oc[b], L = Math.hypot(B.x - A.x, B.y - A.y) || 1, ux = (B.x - A.x) / L, uy = (B.y - A.y) / L, ga = Math.min(L * 0.42, A.r + 34), gb = Math.min(L * 0.42, B.r + 34); return [{ x: A.x + ux * ga, y: A.y + uy * ga }, { x: B.x - ux * gb, y: B.y - uy * gb }]; };
     crossPairs.slice().sort((a, b) => a.n - b.n).forEach(p => {
       const A = pos[p.a], B = pos[p.b], [g1, g2] = gates(byId[p.a].domain, byId[p.b].domain), on = lit(p);
-      s += `<path d="M${A.x.toFixed(1)},${A.y.toFixed(1)} C${g1.x.toFixed(1)},${g1.y.toFixed(1)} ${g2.x.toFixed(1)},${g2.y.toFixed(1)} ${B.x.toFixed(1)},${B.y.toFixed(1)}" fill="none" stroke="${AMBER()}" stroke-opacity="${(on ? 0.22 + 0.55 * Math.sqrt(p.n / mxc) : 0.04).toFixed(2)}" stroke-width="${(0.7 + 3.2 * Math.sqrt(p.n / mxc)).toFixed(1)}" stroke-linecap="round"><title>${esc(byId[p.a].name)} and ${esc(byId[p.b].name)}: ${plural(p.n, 'call')}, ${p.first} to ${p.last}</title></path>`;
+      s += `<path d="M${A.x.toFixed(1)},${A.y.toFixed(1)} C${g1.x.toFixed(1)},${g1.y.toFixed(1)} ${g2.x.toFixed(1)},${g2.y.toFixed(1)} ${B.x.toFixed(1)},${B.y.toFixed(1)}" fill="none" stroke="${AMBER()}" stroke-opacity="${(on ? 0.22 + 0.55 * Math.sqrt(p.n / mxc) : 0.04).toFixed(2)}" stroke-width="${(0.7 + 3.2 * Math.sqrt(p.n / mxc)).toFixed(1)}" stroke-linecap="round"><title>${esc(byId[p.a].name)} and ${esc(byId[p.b].name)}: ${plural(p.n, cw('call'))}, ${p.first} to ${p.last}</title></path>`;
     });
     // People, and the names of each organization's two busiest connectors.
     const named = new Set();
@@ -127,19 +141,19 @@
     d.people.forEach(p => {
       const P = pos[p.id]; if (!P) return;
       const r = 2.6 + Math.min(4.2, Math.sqrt(p.calls) * 0.22), on = sp ? p.id === sp || d.pairs.some(x => touches(x, sp) && touches(x, p.id)) : true;
-      s += `<circle cx="${P.x.toFixed(1)}" cy="${P.y.toFixed(1)}" r="${(p.id === sp ? r + 2 : r).toFixed(1)}" fill="${colorOf(p.id)}" fill-opacity="${on ? 1 : 0.35}" class="nv-dot${p.id === sp ? ' sel' : ''}" data-p="${esc(p.id)}"><title>${esc(p.name)} · ${plural(p.calls, 'call')}${cross[p.id] ? ', ' + cross[p.id] + ' with other organizations' : ''}</title></circle>`;
+      s += `<circle cx="${P.x.toFixed(1)}" cy="${P.y.toFixed(1)}" r="${(p.id === sp ? r + 2 : r).toFixed(1)}" fill="${colorOf(p.id)}" fill-opacity="${on ? 1 : 0.35}" class="nv-dot${p.id === sp ? ' sel' : ''}" data-p="${esc(p.id)}"><title>${esc(p.name)} · ${plural(p.calls, cw('call'))}${cross[p.id] ? ', ' + cross[p.id] + ' with other organizations' : ''}</title></circle>`;
     });
     named.forEach(id => { const P = pos[id]; if (P) s += T(P.x, P.y + 15, 'nv-name', short(byId[id].name), 'text-anchor="middle"'); });
     // One label per pair of organizations: the edges that cross a boundary are the ones that get words.
     Object.entries(pairTotals).sort((a, b) => a[1] - b[1]).forEach(([k, n]) => {
       const [a, b] = k.split('|'), A = oc[a], B = oc[b], [g1, g2] = gates(a, b), t = 0.4, u = 1 - t, bz = (p0, p1, p2, p3) => u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
-      const x = bz(A.x, g1.x, g2.x, B.x), y = bz(A.y, g1.y, g2.y, B.y), txt = plural(n, 'call'), w = txt.length * 7 + 16;
+      const x = bz(A.x, g1.x, g2.x, B.x), y = bz(A.y, g1.y, g2.y, B.y), txt = plural(n, cw('call')), w = txt.length * 7 + 16;
       const on = so ? a === so || b === so : sp ? byId[sp].domain === a || byId[sp].domain === b : true;
       s += `<g opacity="${on ? 1 : 0.25}"><rect x="${(x - w / 2).toFixed(1)}" y="${(y - 10).toFixed(1)}" width="${w.toFixed(1)}" height="19" rx="9.5" class="nv-pill" stroke="${AMBER()}"/><text x="${x.toFixed(1)}" y="${(y + 3.5).toFixed(1)}" text-anchor="middle" class="nv-pilltext" fill="${AMBER()}">${txt}</text><title>${esc(byId[a].name)} and ${esc(byId[b].name)}: ${txt} between their people</title></g>`;
     });
     $('#nv-canvas').innerHTML = s;
     const withNumbers = d.pairs.filter(p => !isPerson(p.a) || !isPerson(p.b)).reduce((t, p) => t + p.n, 0);
-    $('#nv-lead').textContent = `Each circle is one organization's graph and each dot is one of its people. Calls inside an organization are faint. Calls that cross from one organization to another are amber, and each crossing is labelled with its total. ${period() === 'all years' ? 'All years' : 'In ' + period()}: ${plural(crossPairs.reduce((t, p) => t + p.n, 0), 'call')} between organizations${withNumbers ? `; ${plural(withNumbers, 'more call')} involve numbers nobody has reported on (see Calls).` : '.'}`;
+    $('#nv-lead').textContent = `Each circle is one organization's graph and each dot is one of its people. ${cw('Calls')} inside an organization are faint. ${cw('Calls')} that cross from one organization to another are amber, and each crossing is labelled with its total. ${period() === 'all years' ? 'All years' : 'In ' + period()}: ${plural(crossPairs.reduce((t, p) => t + p.n, 0), cw('call'))} between organizations${withNumbers ? `; ${plural(withNumbers, cw('more call'))} involve numbers nobody has reported on (see Calls).` : '.'}`;
     sideOrgs(pairTotals, cross, crossPairs);
   }
 
@@ -148,12 +162,12 @@
     const head = p.kind === 'number'
       ? `<div class="eyebrow">NUMBER · NOBODY HAS REPORTED WHO USES IT</div><h2>${esc(p.name)}</h2>`
       : `<div class="eyebrow">PERSON${p.domain ? ' · ' + esc(byId[p.domain].name.toUpperCase()) : ''}</div><h2>${esc(p.name)}</h2><p class="muted">${esc(p.place)}</p>`;
-    return `${head}<p>${plural(p.calls, 'call')} in ${period()}, with ${plural(mine.length, 'contact')}.</p>${extra}
-      <div class="nv-h">MOST CALLS WITH</div>${mine.slice(0, 10).map(x => row(x.other, `${x.n}`, x.first === x.last ? x.first : `${x.first.slice(0, 4)}–${x.last.slice(0, 4)}`)).join('') || '<p class="muted">No calls in this period.</p>'}
-      <p class="nv-actions">${p.kind === 'person' ? `<button class="preset" data-nvgo="people">Open in People</button><button class="preset" data-nvgo="calls">Show in Calls</button><button class="preset" data-card="${esc(id)}">Details and aliases</button>` : `<button class="preset" data-nvgo="calls">Show in Calls</button>`}<button class="preset" data-nvclear="1">Clear selection</button></p>`;
+    return `${head}<p>${plural(p.calls, cw('call'))} in ${period()}, with ${plural(mine.length, 'contact')}.</p>${extra}
+      <div class="nv-h">${cw('MOST CALLS WITH')}</div>${mine.slice(0, 10).map(x => row(x.other, `${x.n}`, x.first === x.last ? x.first : `${x.first.slice(0, 4)}–${x.last.slice(0, 4)}`)).join('') || `<p class="muted">${cw('No calls in this period.')}</p>`}
+      <p class="nv-actions">${p.kind === 'person' ? `<button class="preset" data-nvgo="people">Open in People</button><button class="preset" data-nvgo="calls">${cw('Show in Calls')}</button><button class="preset" data-card="${esc(id)}">Details and aliases</button>` : `<button class="preset" data-nvgo="calls">${cw('Show in Calls')}</button>`}<button class="preset" data-nvclear="1">Clear selection</button></p>`;
   }
   const row = (id, right, sub) => `<div class="nv-row"><button class="entity" data-p="${esc(id)}"><i style="background:${colorOf(id)}"></i>${esc(byId[id] ? byId[id].name : id)}</button><span class="muted">${esc(sub || '')}</span><b>${esc(right)}</b></div>`;
-  const key = () => `<div class="nv-h">KEY</div><div class="nv-key">${NV.data.orgs.slice().sort((a, b) => a.name.localeCompare(b.name)).map(o => `<button class="entity" data-o="${esc(o.id)}"><i style="background:${orgColor[o.id]}"></i>${esc(o.name)}</button>`).join('')}<span><i style="background:${AMBER()}"></i>call between two organizations</span>${NV.view === 'calls' ? `<span><i style="background:${GREY()}"></i>number nobody has reported on</span>` : ''}</div>`;
+  const key = () => `<div class="nv-h">KEY</div><div class="nv-key">${NV.data.orgs.slice().sort((a, b) => a.name.localeCompare(b.name)).map(o => `<button class="entity" data-o="${esc(o.id)}"><i style="background:${orgColor[o.id]}"></i>${esc(o.name)}</button>`).join('')}<span><i style="background:${AMBER()}"></i>${cw('call')} between two organizations</span>${NV.view === 'calls' && !real() ? `<span><i style="background:${GREY()}"></i>number nobody has reported on</span>` : ''}</div>`;
 
   function sideOrgs(pairTotals, cross, crossPairs) {
     const sp = selPerson(), so = selOrg();
@@ -167,14 +181,14 @@
         ${list('TERRITORY', o.corridors, c => `<div class="nv-row"><button class="entity" data-card="${esc(c.id)}">${esc(c.name)}</button><span class="muted">${esc(span(c))}</span></div>`)}
         ${list('COMPANIES', o.companies, c => `<div class="nv-row"><button class="entity" data-card="${esc(c.id)}">${esc(c.name)}</button><span class="muted">${c.predicate === 'owns' ? 'owned by' : 'fronted by'} ${esc(c.person_name)}</span></div>`)}
         ${list('ALLIANCES AND SPLITS', o.allies, a => `<div class="nv-row"><button class="entity" data-o="${esc(a.id)}"><i style="background:${orgColor[a.id]}"></i>${esc(a.name)}</button><span class="muted">${a.predicate === 'allied_with' ? 'allied' : 'split from'} · ${esc(span(a))}</span></div>`)}
-        ${list('CALLS WITH OTHER ORGANIZATIONS', others, x => `<div class="nv-row"><button class="entity" data-o="${esc(x.id)}"><i style="background:${orgColor[x.id]}"></i>${esc(byId[x.id].name)}</button><span></span><b>${x.n}</b></div>`)}
-        ${list('ITS CONNECTORS', connectors, p => row(p.id, String(cross[p.id]), 'calls outside'))}
+        ${list(cw('CALLS WITH OTHER ORGANIZATIONS'), others, x => `<div class="nv-row"><button class="entity" data-o="${esc(x.id)}"><i style="background:${orgColor[x.id]}"></i>${esc(byId[x.id].name)}</button><span></span><b>${x.n}</b></div>`)}
+        ${list('ITS CONNECTORS', connectors, p => row(p.id, String(cross[p.id]), cw('calls outside')))}
         <p class="nv-actions"><button class="preset" data-card="${esc(so)}">Details and aliases</button><button class="preset" data-nvclear="1">Clear selection</button></p>`;
       return;
     }
     const ranked = Object.entries(pairTotals).sort((a, b) => b[1] - a[1]);
-    $('#nv-side').innerHTML = `<div class="eyebrow">BETWEEN ORGANIZATIONS · ${esc(period().toUpperCase())}</div><h2>Who talks across</h2>
-      ${ranked.length ? ranked.map(([k, n]) => { const [a, b] = k.split('|'); return `<div class="nv-row"><span><button class="entity" data-o="${esc(a)}"><i style="background:${orgColor[a]}"></i>${esc(byId[a].name)}</button><br><button class="entity" data-o="${esc(b)}"><i style="background:${orgColor[b]}"></i>${esc(byId[b].name)}</button></span><span></span><b>${n}</b></div>`; }).join('') : '<p class="muted">No calls between organizations are accessible in this period.</p>'}
+    $('#nv-side').innerHTML = `<div class="eyebrow">BETWEEN ORGANIZATIONS · ${esc(period().toUpperCase())}</div><h2>${real() ? 'Who emails across' : 'Who talks across'}</h2>
+      ${ranked.length ? ranked.map(([k, n]) => { const [a, b] = k.split('|'); return `<div class="nv-row"><span><button class="entity" data-o="${esc(a)}"><i style="background:${orgColor[a]}"></i>${esc(byId[a].name)}</button><br><button class="entity" data-o="${esc(b)}"><i style="background:${orgColor[b]}"></i>${esc(byId[b].name)}</button></span><span></span><b>${n}</b></div>`; }).join('') : `<p class="muted">${real() ? 'No emails between organizations in this period.' : 'No calls between organizations are accessible in this period.'}</p>`}
       ${crossPairs.length ? `<div class="nv-h">BUSIEST CONNECTIONS</div>${crossPairs.slice().sort((a, b) => b.n - a.n).slice(0, 5).map(p => `<div class="nv-row"><span><button class="entity" data-p="${esc(p.a)}"><i style="background:${colorOf(p.a)}"></i>${esc(byId[p.a].name)}</button><br><button class="entity" data-p="${esc(p.b)}"><i style="background:${colorOf(p.b)}"></i>${esc(byId[p.b].name)}</button></span><span></span><b>${p.n}</b></div>`).join('')}` : ''}
       <p class="muted" style="font-size:12px;margin-top:16px">Click a circle for an organization's leaders, territory and companies. Click a dot for a person.</p>`;
   }
@@ -186,8 +200,8 @@
     const ppl = d.people.filter(p => p.calls).sort((a, b) => (orgOrder[a.domain] ?? 99) - (orgOrder[b.domain] ?? 99) || b.calls - a.calls);
     const nums = d.numbers.slice().sort((a, b) => b.calls - a.calls), ring = [...ppl, ...nums];
     if (!ring.length) {
-      $('#nv-canvas').innerHTML = T(W / 2, H / 2, 'nv-sub', d.years.length ? `No calls in ${period()}.` : 'Call records are not available at this access level.', 'text-anchor="middle" style="font-size:15px"');
-      $('#nv-lead').textContent = 'People sit around the ring, grouped by organization; a thicker line means more calls.'; $('#nv-side').innerHTML = key(); return;
+      $('#nv-canvas').innerHTML = T(W / 2, H / 2, 'nv-sub', d.years.length ? cw(`No calls in ${period()}.`) : real() ? 'No emails carry a date.' : 'Call records are not available at this access level.', 'text-anchor="middle" style="font-size:15px"');
+      $('#nv-lead').textContent = cw('People sit around the ring, grouped by organization; a thicker line means more calls.'); $('#nv-side').innerHTML = key(); return;
     }
     const wt = n => (byId[n.id].kind === 'person' ? 1 : 0.3), total = ring.reduce((t, n) => t + wt(n), 0); let acc = 0;
     ring.forEach(n => { const a = -Math.PI / 2 + (acc + wt(n) / 2) * 2 * Math.PI / total; acc += wt(n); pos[n.id] = { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a), a }; });
@@ -197,7 +211,7 @@
     d.pairs.slice().sort((a, b) => rank(a) - rank(b) || a.n - b.n).forEach(p => {
       const A = pos[p.a], B = pos[p.b]; if (!A || !B) return;
       const k = rank(p), col = k === 2 ? AMBER() : k === 1 ? colorOf(p.a) : GREY(), on = lit(p), base = k === 2 ? 0.8 : k === 1 ? 0.38 : 0.13;
-      s += `<path d="M${A.x.toFixed(1)},${A.y.toFixed(1)} Q${cx},${cy} ${B.x.toFixed(1)},${B.y.toFixed(1)}" fill="none" stroke="${col}" stroke-opacity="${(on ? (sp || so ? Math.max(base, 0.7) : base) : 0.04).toFixed(2)}" stroke-width="${((k ? 0.6 : 0.4) + (k ? 4.6 : 2.2) * Math.sqrt(p.n / mx)).toFixed(1)}"><title>${esc(byId[p.a].name)} and ${esc(byId[p.b].name)}: ${plural(p.n, 'call')}, ${p.first} to ${p.last}</title></path>`;
+      s += `<path d="M${A.x.toFixed(1)},${A.y.toFixed(1)} Q${cx},${cy} ${B.x.toFixed(1)},${B.y.toFixed(1)}" fill="none" stroke="${col}" stroke-opacity="${(on ? (sp || so ? Math.max(base, 0.7) : base) : 0.04).toFixed(2)}" stroke-width="${((k ? 0.6 : 0.4) + (k ? 4.6 : 2.2) * Math.sqrt(p.n / mx)).toFixed(1)}"><title>${esc(byId[p.a].name)} and ${esc(byId[p.b].name)}: ${plural(p.n, cw('call'))}, ${p.first} to ${p.last}</title></path>`;
     });
     const arc = (items, col) => { if (!items.length) return; const pad = Math.PI / total * wt(items[0]) * 0.8, a0 = pos[items[0].id].a - pad, a1 = pos[items[items.length - 1].id].a + pad, r = R - 13; s += `<path d="M${(cx + r * Math.cos(a0)).toFixed(1)},${(cy + r * Math.sin(a0)).toFixed(1)} A${r},${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${(cx + r * Math.cos(a1)).toFixed(1)},${(cy + r * Math.sin(a1)).toFixed(1)}" fill="none" stroke="${col}" stroke-width="4" stroke-opacity="0.85" stroke-linecap="round"/>`; };
     const groups = {}; ppl.forEach(p => (groups[p.domain || ''] = groups[p.domain || ''] || []).push(p));
@@ -211,17 +225,17 @@
     ring.forEach(n => {
       const P = pos[n.id], isP = byId[n.id].kind === 'person', r = isP ? 3 + 5.5 * Math.sqrt(n.calls / mxCalls) : 3;
       const on = sp ? n.id === sp || d.pairs.some(x => touches(x, sp) && touches(x, n.id)) : so ? byId[n.id].domain === so || d.pairs.some(x => touches(x, n.id) && (inOrg(x.a, so) || inOrg(x.b, so))) : true;
-      s += `<circle cx="${P.x.toFixed(1)}" cy="${P.y.toFixed(1)}" r="${(n.id === sp ? r + 2 : r).toFixed(1)}" fill="${colorOf(n.id)}" fill-opacity="${on ? 1 : 0.3}" class="nv-dot${n.id === sp ? ' sel' : ''}" data-p="${esc(n.id)}"><title>${esc(byId[n.id].name)}${isP ? '' : ' (nobody has reported who uses this number)'} · ${plural(n.calls, 'call')}</title></circle>`;
+      s += `<circle cx="${P.x.toFixed(1)}" cy="${P.y.toFixed(1)}" r="${(n.id === sp ? r + 2 : r).toFixed(1)}" fill="${colorOf(n.id)}" fill-opacity="${on ? 1 : 0.3}" class="nv-dot${n.id === sp ? ' sel' : ''}" data-p="${esc(n.id)}"><title>${esc(byId[n.id].name)}${isP ? '' : ' (nobody has reported who uses this number)'} · ${plural(n.calls, cw('call'))}</title></circle>`;
       if (named.has(n.id) && on) { const deg = P.a * 180 / Math.PI, flip = Math.cos(P.a) < 0; s += `<text class="nv-name" transform="translate(${(cx + (R + 13) * Math.cos(P.a)).toFixed(1)},${(cy + (R + 13) * Math.sin(P.a)).toFixed(1)}) rotate(${(flip ? deg + 180 : deg).toFixed(1)})" text-anchor="${flip ? 'end' : 'start'}" dominant-baseline="middle">${esc(short(byId[n.id].name, 26))}</text>`; }
     });
     $('#nv-canvas').innerHTML = s;
-    $('#nv-lead').textContent = `People sit around the ring, grouped by organization; a thicker line means more calls. Calls between two organizations are amber. Grey dots are numbers nobody has reported on, so they stay numbers. ${period() === 'all years' ? 'All years' : 'In ' + period()}: ${plural(d.calls, 'call')} among ${plural(ppl.length, 'person')} and ${plural(nums.length, 'unattributed number')}.`;
+    $('#nv-lead').textContent = `People sit around the ring, grouped by organization; a thicker line means more ${cw('calls')}. ${cw('Calls')} between two organizations are amber. ${real() ? '' : 'Grey dots are numbers nobody has reported on, so they stay numbers. '}${period() === 'all years' ? 'All years' : 'In ' + period()}: ${plural(d.calls, cw('call'))} among ${plural(ppl.length, 'person')}${real() ? '' : ' and ' + plural(nums.length, 'unattributed number')}.`;
     if (sp) { $('#nv-side').innerHTML = personCard(sp) + key(); return; }
     const pp = d.pairs.filter(p => isPerson(p.a) && isPerson(p.b) && (!so || inOrg(p.a, so) || inOrg(p.b, so))).sort((a, b) => b.n - a.n);
     const two = p => `<div class="nv-row"><span><button class="entity" data-p="${esc(p.a)}"><i style="background:${colorOf(p.a)}"></i>${esc(byId[p.a].name)}</button><br><button class="entity" data-p="${esc(p.b)}"><i style="background:${colorOf(p.b)}"></i>${esc(byId[p.b].name)}</button></span><span></span><b>${p.n}</b></div>`;
-    $('#nv-side').innerHTML = `<div class="eyebrow">${so ? esc(byId[so].name.toUpperCase()) + ' · ' : ''}${esc(period().toUpperCase())}</div><h2>Busiest pairs</h2>${pp.slice(0, 6).map(two).join('') || '<p class="muted">No calls between identified people in this period.</p>'}
+    $('#nv-side').innerHTML = `<div class="eyebrow">${so ? esc(byId[so].name.toUpperCase()) + ' · ' : ''}${esc(period().toUpperCase())}</div><h2>Busiest pairs</h2>${pp.slice(0, 6).map(two).join('') || `<p class="muted">${cw('No calls between identified people in this period.')}</p>`}
       <div class="nv-h">BUSIEST ACROSS ORGANIZATIONS</div>${pp.filter(crossOrg).slice(0, 6).map(two).join('') || '<p class="muted">None in this period.</p>'}${key()}
-      <p class="nv-actions">${so ? '<button class="preset" data-nvclear="1">Clear selection</button>' : ''}</p><p class="muted" style="font-size:12px">Click a dot to follow one person's calls.</p>`;
+      <p class="nv-actions">${so ? '<button class="preset" data-nvclear="1">Clear selection</button>' : ''}</p><p class="muted" style="font-size:12px">Click a dot to follow one person's ${cw('calls')}.</p>`;
   }
 
   /* ---------- People ---------- */
@@ -248,7 +262,7 @@
       if (f.subject !== id && f.object !== id) return;
       const o = N[f.subject === id ? f.object : f.subject]; if (!o) return;
       const lab = f.predicate.replace(/_/g, ' '), when = { from: f.date, until: f.until_date };
-      if (f.predicate === 'called') { const x = g.pe[o.id] = g.pe[o.id] || { o, n: 0, first: f.date, last: f.date }; x.n += f.count || 1; if (f.date < x.first) x.first = f.date; if (f.date > x.last) x.last = f.date; return; }
+      if (isComm(f.predicate)) { const x = g.pe[o.id] = g.pe[o.id] || { o, n: 0, first: f.date, last: f.date }; x.n += f.count || 1; if (f.date < x.first) x.first = f.date; if (f.date > x.last) x.last = f.date; return; }
       const bucket = o.kind === 'organization' ? g.org : o.kind === 'company' ? g.co : o.kind === 'identifier' ? g.ph : g.ev;
       const x = bucket[o.id] = bucket[o.id] || { o, labs: [], first: f.date, last: f.date, n: 0, facts: [] };
       if (!x.labs.some(l => l.lab === lab)) x.labs.push({ lab, ...when }); x.n++; x.facts.push(f); if (f.date < x.first) x.first = f.date; if (f.date > x.last) x.last = f.date;
@@ -261,34 +275,35 @@
     const fan = (items, a0, a1, rad, f) => items.forEach((it, i) => { const deg = items.length === 1 ? (a0 + a1) / 2 : a0 + (a1 - a0) * i / (items.length - 1), [x, y] = at(deg, typeof rad === 'function' ? rad(i) : rad); f(it, x, y, i); });
     const edge = (x, y, col, w, lab, t = 0.56, op = 0.75) => { lines += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${col}" stroke-opacity="${op}" stroke-width="${w}" stroke-linecap="round"/>`; if (lab) nodes += T(cx + (x - cx) * t, cy + (y - cy) * t - 4, 'nv-elabel', lab, 'text-anchor="middle"'); };
     const node = (o, x, y, r, sub, attr) => { nodes += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${nodeColor(o)}" class="nv-dot" ${attr}><title>${esc(o.name)}</title></circle>` + T(x, y + r + 13, 'nv-name', short(o.name, 30), 'text-anchor="middle"') + (sub ? T(x, y + r + 25, 'nv-elabel', sub, 'text-anchor="middle"') : ''); };
+    const evName = () => (real() ? 'DEALS AND MEETINGS' : 'EVENTS');
     const sect = (deg, rad, txt) => { const [x, y] = at(deg, rad); nodes += T(x, y, 'nv-sect', txt, 'text-anchor="middle"'); };
     fan(orgs, -105, -75, 300, (it, x, y) => { edge(x, y, orgColor[it.o.id] || GREY(), 2.5, null); it.labs.forEach((l, i) => { nodes += T(cx + 12, cy - 150 + i * 14, 'nv-elabel', `${l.lab} ${span(l)}`); }); node(it.o, x, y, 14, '', `data-o="${esc(it.o.id)}"`); });
     if (orgs.length) sect(-90, 368, 'ORGANIZATION');
     fan(cos, -38, -8, 340, (it, x, y) => { edge(x, y, nodeColor(it.o), 2, it.labs.map(l => l.lab + ' · ' + l.from).join(', ')); node(it.o, x, y, 9, it.o.place, `data-card="${esc(it.o.id)}"`); });
     if (cos.length) sect(-23, 455, 'COMPANIES');
     fan(evs, 8, 74, i => (i % 2 ? 340 : 240), (it, x, y) => { edge(x, y, GREY(), 1.2, null, 0.5, 0.5); node(it.o, x, y, 6, `${it.labs.map(l => l.lab.replace(/ in$/, '')).join(', ')} · ${it.first}`, `data-card="${esc(it.o.id)}"`); });
-    if (evsAll.length) nodes += T(W - 18, H - 14, 'nv-sect', evsAll.length > evs.length ? `EVENTS · LATEST ${evs.length} OF ${evsAll.length}` : 'EVENTS', 'text-anchor="end"');
+    if (evsAll.length) nodes += T(W - 18, H - 14, 'nv-sect', evsAll.length > evs.length ? `${evName()} · LATEST ${evs.length} OF ${evsAll.length}` : evName(), 'text-anchor="end"');
     fan(phs, 102, 136, 325, (it, x, y) => { edge(x, y, nodeColor(it.o), 1.2, null, 0.5, 0.55); node(it.o, x, y, 5.5, it.n > 1 ? `reported ${it.n}× · ${it.first.slice(0, 4)}–${it.last.slice(0, 4)}` : 'reported ' + it.first, `data-card="${esc(it.o.id)}"`); });
     if (phs.length) nodes += T(cx - 150, H - 40, 'nv-sect', 'NUMBERS AND ACCOUNTS REPORTED AS THEIRS', 'text-anchor="middle"');
     fan(top, 158, 244, 345, (it, x, y) => { edge(x, y, AMBER(), (1.2 + 7 * Math.sqrt(it.n / mxn)).toFixed(1), '×' + it.n, 0.6, 0.7); node(it.o, x, y, 7.5, it.o.domain_name || '', `data-p="${esc(it.o.id)}"`); });
-    if (top.length) nodes += T(18, 26, 'nv-sect', 'MOST CALLS WITH');
+    if (top.length) nodes += T(18, 26, 'nv-sect', cw('MOST CALLS WITH'));
     const col = colorOf(id), aka = (e.aliases || []).slice(0, 3).join(', ');
     nodes += `<circle cx="${cx}" cy="${cy}" r="24" fill="${col}" class="nv-dot sel center"/>` + T(cx, cy + 43, 'nv-centername', e.name, 'text-anchor="middle"') + T(cx, cy + 58, 'nv-elabel', `${e.place || ''}${aka ? ' · also known as ' + aka : ''}`, 'text-anchor="middle"');
     const rest = called.length - top.length, restNums = called.filter(x => x.o.kind !== 'person').length;
-    if (rest > 0) nodes += T(18, H - 14, 'nv-elabel', `+ ${rest} more call contact${rest === 1 ? '' : 's'}${restNums ? ` (${restNums} of them numbers nobody has reported on)` : ''}; the Calls view shows them all.`);
+    if (rest > 0) nodes += T(18, H - 14, 'nv-elabel', `+ ${rest} more ${cw('call')} contact${rest === 1 ? '' : 's'}${restNums ? ` (${restNums} of them numbers nobody has reported on)` : ''}; the ${cw('Calls')} view shows them all.`);
     if (!d.edges.length) nodes += T(cx, cy + 90, 'nv-sub', `Nothing is reported about this person in ${period()}.`, 'text-anchor="middle"');
     $('#nv-canvas').innerHTML = lines + nodes;
-    $('#nv-lead').textContent = `One person in the middle, with what the reporting says about them grouped around: organization, companies, events, the numbers reported as theirs, and the people they talk to most. Click anyone to move to them. Showing ${period()}.`;
+    $('#nv-lead').textContent = real() ? `One person in the middle, with what the emails say about them grouped around: organization, deals and meetings, and the people they email most. Click anyone to move to them. Showing ${period()}.` : `One person in the middle, with what the reporting says about them grouped around: organization, companies, events, the numbers reported as theirs, and the people they talk to most. Click anyone to move to them. Showing ${period()}.`;
     const sec = (title, items, f) => (items.length ? `<div class="nv-h">${title}</div>${items.map(f).join('')}` : '');
     const cites = it => `<div class="nv-cites">${citations({ citations: it.facts[0].citations.slice(0, 2) })}</div>`;
     $('#nv-side').innerHTML = `<div class="eyebrow">PERSON${e.domain_name ? ' · ' + esc(e.domain_name.toUpperCase()) : ''}</div><h2>${esc(e.name)}</h2><p class="muted">${esc(e.place || '')}${(e.aliases || []).length ? ' · also known as ' + esc(e.aliases.join(', ')) : ''}</p>
       <form id="nv-find" class="nv-find"><input id="nv-person" list="nv-people" placeholder="Go to another person" autocomplete="off" aria-label="Go to another person"><datalist id="nv-people">${NV.data.people.slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => `<option value="${esc(p.name)}">`).join('')}</datalist><button class="preset">Go</button></form>
       ${sec('ORGANIZATION', orgs, it => `<div class="nv-fact"><button class="entity" data-o="${esc(it.o.id)}">${esc(it.o.name)}</button><span class="muted">${it.labs.map(l => esc(l.lab + ' ' + span(l))).join('<br>')}</span>${cites(it)}</div>`)}
       ${sec('COMPANIES', cos, it => `<div class="nv-fact"><button class="entity" data-card="${esc(it.o.id)}">${esc(it.o.name)}</button><span class="muted">${it.labs.map(l => esc(l.lab + ' · ' + l.from)).join('<br>')}</span>${cites(it)}</div>`)}
-      ${sec(`EVENTS (${evsAll.length})`, evsAll, it => `<div class="nv-fact"><button class="entity" data-card="${esc(it.o.id)}">${esc(it.o.name)}</button><span class="muted">${esc(it.labs.map(l => l.lab).join(', '))} · ${it.first}</span>${cites(it)}</div>`)}
+      ${sec(`${evName()} (${evsAll.length})`, evsAll, it => `<div class="nv-fact"><button class="entity" data-card="${esc(it.o.id)}">${esc(it.o.name)}</button><span class="muted">${esc(it.labs.map(l => l.lab).join(', '))} · ${it.first}</span>${cites(it)}</div>`)}
       ${sec('NUMBERS AND ACCOUNTS', Object.values(g.ph), it => `<div class="nv-fact"><button class="entity" data-card="${esc(it.o.id)}">${esc(it.o.name)}</button><span class="muted">reported ${it.n}× · ${it.first} to ${it.last}</span>${cites(it)}</div>`)}
-      ${sec(`CALLS (${called.length} contacts)`, called.slice(0, 12), x => `<div class="nv-row"><button class="entity" data-p="${esc(x.o.id)}"><i style="background:${nodeColor(x.o)}"></i>${esc(x.o.name)}</button><span class="muted">${x.first.slice(0, 4)}–${x.last.slice(0, 4)}</span><b>${x.n}</b></div>`)}
-      <p class="nv-actions"><button class="preset" data-nvgo="calls">Show in Calls</button><button class="preset" data-nvgo="orgs">Show in Organizations</button><button class="preset" data-card="${esc(id)}">Details and aliases</button></p>`;
+      ${sec(cw(`CALLS (${called.length} contacts)`), called.slice(0, 12), x => `<div class="nv-row"><button class="entity" data-p="${esc(x.o.id)}"><i style="background:${nodeColor(x.o)}"></i>${esc(x.o.name)}</button><span class="muted">${x.first.slice(0, 4)}–${x.last.slice(0, 4)}</span><b>${x.n}</b></div>`)}
+      <p class="nv-actions"><button class="preset" data-nvgo="calls">${cw('Show in Calls')}</button><button class="preset" data-nvgo="orgs">Show in Organizations</button><button class="preset" data-card="${esc(id)}">Details and aliases</button></p>`;
   }
 
   /* ---------- wiring ---------- */
@@ -322,12 +337,12 @@
     reset() { NV.loaded = false; NV.data = null; NV.sel = null; NV.person = null; NV.q = null; if (!net.classList.contains('hide')) load(); },
     // Called after every Workspace answer: point all three views at what the question was about, and load it in the background.
     focus(question, entities) {
-      const years = (question.match(/\b(?:201\d|202[0-7])\b/g) || []).map(Number), ents = entities || [];
+      const years = (question.match(/\b(?:199\d|20[01]\d|202[0-7])\b/g) || []).map(Number), ents = entities || [];
       const person = ents.find(e => e.kind === 'person'), org = ents.find(e => e.kind === 'organization');
       if (!person && !org && !years.length) return;
       NV.q = question; NV.sel = person ? person.id : org ? org.id : null; NV.person = person ? person.id : null;
       NV.from = years.length ? Math.min(...years) : null; NV.to = years.length ? Math.max(...years) : null;
-      NV.view = /\b(call|calls|called|phone|phones|talk|talks|talked|contact|contacts|contacted|spoke|speak)\b/i.test(question) ? 'calls' : person ? 'people' : 'orgs';
+      NV.view = /\b(call|calls|called|phone|phones|email|emails|emailed|wrote|talk|talks|talked|contact|contacts|contacted|spoke|speak)\b/i.test(question) ? 'calls' : person ? 'people' : 'orgs';
       load();
     },
     state: NV,

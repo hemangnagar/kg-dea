@@ -71,20 +71,28 @@ def describe(fact, names):
         'released_in': f'{S} was released in {E} on {d}.',
         'uses': f'{S} used the {ident} {O} on {d}.',
         'called': f'{who(s)} called {who(o)} on {d}.',
+        # Relationships read from real email: the date is the email's, not the day the relationship began.
+        'works_for': f'{S} worked for {O} (email dated {d}).',
+        'reports_to': f'{S} reported to {O} (email dated {d}).',
+        'party_to': f'{S} was party to {O} (email dated {d}).',
+        'instructed': f'{S} gave instructions to {O} (email dated {d}).',
+        'met_with': f'{S} met with {O} (email dated {d}).',
+        'emailed': f'{S} emailed {O} on {d}.',
     }
     return table.get(p, f'{S} {p.replace("_", " ")} {O} on {d}.')
 
 
-def statements(facts, names):
+def statements(facts, names, comm=()):
     """One plain-English sentence per fact, in the facts' order, plus the theme each belongs to."""
     theme_of = {p: key for key, _, preds in THEMES for p in preds}
+    theme_of.update({p: 'communications' for p in comm})
     out = []
     for i, f in enumerate(facts):
         out.append({'index': i, 'theme': theme_of.get(f['predicate'], 'events'), 'text': describe(f, names), 'fact': f})
     return out
 
 
-def merge_calls(items, names):
+def merge_calls(items, names, verb='called'):
     """'A called B on d' repeated becomes one sentence with a count and a date span."""
     groups = {}
     for it in items:
@@ -94,16 +102,21 @@ def merge_calls(items, names):
     for (s, o), group in groups.items():
         dates = sorted(x['fact']['date'] for x in group)
         who = lambda e: e['name'] if e['kind'] != 'identifier' else f"the number {e['name']}, which no reporting ties to a person,"
-        text = (f"{who(names[s])} called {who(names[o])} on {dates[0]}." if len(dates) == 1 else
-                f"{who(names[s])} called {who(names[o])} {len(dates)} times between {dates[0]} and {dates[-1]}.")
+        count = sum(x['fact'].get('count') or 1 for x in group) if verb != 'called' else len(dates)
+        text = (f"{who(names[s])} {verb} {who(names[o])} on {dates[0]}." if count == 1 else
+                f"{who(names[s])} {verb} {who(names[o])} {count} times, most recently on {dates[-1]}." if dates[0] == dates[-1] else
+                f"{who(names[s])} {verb} {who(names[o])} {count} times between {dates[0]} and {dates[-1]}.")
         text = text[0].upper() + text[1:]
         merged.append({'text': text, 'indexes': [x['index'] for x in group]})
     return merged
 
 
-def compose(question, facts, names, persona, cables_cited, agencies, calls_cited):
-    """Deterministic brief: an overview paragraph, one paragraph per theme present, a closing note on access."""
-    items = statements(facts, names)
+def compose(question, facts, names, persona, cables_cited, agencies, calls_cited, noun=None, comm=()):
+    """Deterministic brief: an overview paragraph, one paragraph per theme present, a closing note on access.
+
+    `noun` names the source documents of a dataset that has no cables ('email'), and `comm` lists that dataset's
+    communication predicates; with them the brief speaks of that dataset's documents instead of cables and call records."""
+    items = statements(facts, names, comm)
     subjects = sorted({names[f['subject']]['name'] for f in facts} | {names[f['object']]['name'] for f in facts})
     agency_text = ', '.join(AGENCY_NAMES.get(a, a) for a in sorted(agencies)) or 'no agency'
     paragraphs_cited = sum(f['count'] for f in facts if not f['predicate'] == 'called')
@@ -112,7 +125,11 @@ def compose(question, facts, names, persona, cables_cited, agencies, calls_cited
         sources.append(f'{paragraphs_cited} paragraph{"s" if paragraphs_cited != 1 else ""} in {cables_cited} cable{"s" if cables_cited != 1 else ""} reported by {agency_text}')
     if calls_cited:
         sources.append(f'{calls_cited} partner call record{"s" if calls_cited != 1 else ""} from the FBI')
-    overview = (f'The accessible reporting supports {len(facts)} relationship{"s" if len(facts) != 1 else ""} relevant to this question, '
+    if noun:
+        sources = ([f'{cables_cited} {noun}{"s" if cables_cited != 1 else ""}'] if cables_cited else []) + ([f'the {noun} headers'] if any(f['predicate'] in comm for f in facts) else [])
+    overview = (f'The {noun}s support {len(facts)} relationship{"s" if len(facts) != 1 else ""} relevant to this question, '
+                f'drawn from {" and ".join(sources) if sources else "no source"}.' if noun else
+                f'The accessible reporting supports {len(facts)} relationship{"s" if len(facts) != 1 else ""} relevant to this question, '
                 f'drawn from {" and ".join(sources) if sources else "no source"}.')
     paragraphs = [{'text': overview, 'facts': list(range(len(facts)))}]
     described_events = set()
@@ -120,22 +137,34 @@ def compose(question, facts, names, persona, cables_cited, agencies, calls_cited
         group = [it for it in items if it['theme'] == key]
         if not group:
             continue
+        if noun:
+            title = {'communications': noun.capitalize() + 's', 'events': f'What the {noun}s say'}.get(key, title)
+        if key == 'communications' and noun:
+            merged = merge_calls(group, names, 'emailed' if noun == 'email' else 'contacted')
+            paragraphs.append({'title': title, 'text': ' '.join(m['text'] for m in merged) + f' These counts come from the {noun} headers.',
+                               'facts': [i for m in merged for i in m['indexes']]})
+            continue
         if key == 'communications':
             merged = merge_calls(group, names)
             paragraphs.append({'title': title, 'text': ' '.join(m['text'] for m in merged) + ' These come from partner call records. The records carry only numbers; a number is tied to a person only where a cable reports that person using it.',
                                'facts': [i for m in merged for i in m['indexes']]})
             continue
         sentences, indexes = [], []
-        seen = set()
+        seen, again, where = set(), {}, {}
         for it in group:
             f = it['fact']
             # Two cables that disagree on a date are both reported, with the disagreement said out loud.
             dup = (f['subject'], f['predicate'], f['object'])
             if dup in seen:
+                if noun:  # in real mail the same thing said twice is repetition, not disagreement
+                    again[dup] = again.get(dup, 0) + 1
+                    indexes.append(it['index'])
+                    continue
                 sentences.append(f'Another cable gives the date as {f["date"]} for the same relationship, so the reporting disagrees on when it happened.')
                 indexes.append(it['index'])
                 continue
             seen.add(dup)
+            where[dup] = len(sentences)
             sentences.append(it['text'])
             indexes.append(it['index'])
             for side in ('subject', 'object'):
@@ -143,6 +172,8 @@ def compose(question, facts, names, persona, cables_cited, agencies, calls_cited
                 if e['kind'] == 'event' and e['id'] not in described_events and e.get('description'):
                     described_events.add(e['id'])
                     sentences.append(f'Reporting describes that {e.get("event_type", "event").lower()} this way: {e["description"].strip()}')
+        for dup, n in again.items():
+            sentences[where[dup]] += f' The same is said in {n} other {noun}{"s" if n != 1 else ""}.'
         paragraphs.append({'title': title, 'text': ' '.join(sentences), 'facts': indexes})
     if persona == 'unclassified':
         paragraphs.append({'text': 'Only Unclassified paragraphs were consulted for this brief. Unclassified//FOUO reporting, including partner call records, was not available to this user and may say more.', 'facts': []})

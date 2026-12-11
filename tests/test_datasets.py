@@ -96,3 +96,15 @@ def test_a_document_without_its_file_shows_the_quoted_sentences(two, tmp_path):
     (tmp_path / 'raw/ruiz-a/sent/1.').unlink()
     doc = c.get('/api/cables/m1@mail', headers=mail).json()
     assert doc['full_text'] is False and 'I will sign Project Tide on Friday' in doc['paragraphs'][0]['text']
+
+
+def test_composed_brief_speaks_of_emails_for_an_email_dataset():
+    from inteldoc import narrate
+    names = {i: {'id': i, 'name': n, 'kind': 'person'} for i, n in [('a', 'Ann Lee'), ('b', 'Bo Ray')]}
+    names['o'] = {'id': 'o', 'name': 'Acme', 'kind': 'organization'}
+    fact = lambda s, p, o, d, n=1: {'subject': s, 'predicate': p, 'object': o, 'date': d, 'until_date': None, 'count': n}
+    facts = [fact('a', 'emailed', 'b', '2001-05-01', 7), fact('a', 'works_for', 'o', '2001-04-02'), fact('a', 'works_for', 'o', '2001-03-01')]
+    text = ' '.join(p['text'] for p in narrate.compose('q', facts, names, 'secret', 2, ['x'], 0, 'email', ('emailed',)))
+    assert 'Ann Lee emailed Bo Ray 7 times' in text and 'drawn from 2 emails and the email headers' in text
+    assert 'The same is said in 1 other email.' in text
+    assert not any(w in text.lower() for w in ('cable', 'call', 'reporting'))
