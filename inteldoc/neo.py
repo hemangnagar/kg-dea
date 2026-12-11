@@ -18,7 +18,26 @@ import time
 
 log = logging.getLogger('inteldoc')
 _LOCK = threading.Lock()
-_STATE = {'driver': None, 'ready': None, 'checked': 0.0, 'info': None}
+_STATE = {'driver': None}
+_STATES = {}
+
+
+def _state():
+    """Readiness is tracked per dataset: one may be loaded in Neo4j while another is not."""
+    from . import store
+    return _STATES.setdefault(store.dataset(), {'ready': None, 'checked': 0.0, 'info': None})
+
+
+def database():
+    """The Neo4j database this dataset lives in. Community has one; with Enterprise or Aura a dataset can name its
+    own in dataset.json (neo4j_database). Datasets sharing a database are kept apart by their dataset property."""
+    from . import store
+    return store.dataset_info().get('neo4j_database') or os.environ.get('INTELDOC_NEO4J_DATABASE', 'neo4j')
+
+
+def _dataset():
+    from . import store
+    return store.dataset()
 
 
 def enabled():
@@ -36,7 +55,7 @@ def driver():
 
 
 def run(query, **params):
-    records, _, _ = driver().execute_query(query, params, database_='neo4j')
+    records, _, _ = driver().execute_query(query, params, database_=database())
     return [r.data() for r in records]
 
 
@@ -45,55 +64,62 @@ def corpus_signature():
     from . import store
     with store.connect() as db:
         n = db.execute('SELECT count(*) FROM evidence').fetchone()[0]
-    return f'v4:{store.DB}:{n}'
+    return f'v5:{store.dataset()}:{store.active_db()}:{n}'
 
 
 def ready():
     """True when Neo4j is enabled, reachable and holds this corpus. Re-checked every 20 s (5 s after a failure)."""
-    if not enabled() or _STATE.get('disabled'):
+    st = _state()
+    if not enabled() or st.get('disabled'):
         return False
     now = time.monotonic()
-    if _STATE['ready'] is not None and now - _STATE['checked'] < (20 if _STATE['ready'] else 5):
-        return _STATE['ready']
+    if st['ready'] is not None and now - st['checked'] < (20 if st['ready'] else 5):
+        return st['ready']
     try:
-        meta = run('MATCH (m:Meta) RETURN m.signature AS signature, m.relationships AS relationships, m.nodes AS nodes LIMIT 1')
+        meta = run('MATCH (m:Meta {dataset: $dataset}) RETURN m.signature AS signature, m.relationships AS relationships, m.nodes AS nodes LIMIT 1', dataset=_dataset())
         ok = bool(meta) and meta[0]['signature'] == corpus_signature()
-        if ok and _STATE['info'] is None:
+        if ok and st['info'] is None:
             v = run('CALL dbms.components() YIELD name, versions, edition RETURN versions[0] AS version, edition')[0]
-            _STATE['info'] = {'version': v['version'], 'edition': v['edition'], 'nodes': meta[0]['nodes'], 'relationships': meta[0]['relationships']}
-        if not ok and _STATE['ready'] is not False:
-            log.warning('neo4j: reachable but not loaded with this corpus; using the in-memory edge list')
+            st['info'] = {'version': v['version'], 'edition': v['edition'], 'nodes': meta[0]['nodes'], 'relationships': meta[0]['relationships']}
+        if not ok and st['ready'] is not False:
+            log.warning('neo4j: reachable but not loaded with the %s dataset; using the in-memory edge list', _dataset())
     except Exception as e:
-        if _STATE['ready'] is not False:
+        if st['ready'] is not False:
             log.warning('neo4j: unavailable (%s: %s); using the in-memory edge list', type(e).__name__, str(e)[:160])
         ok = False
-    _STATE['ready'], _STATE['checked'] = ok, now
+    st['ready'], st['checked'] = ok, now
     return ok
 
 
 def info():
-    return _STATE['info'] if ready() else None
+    return _state()['info'] if ready() else None
 
 
 def reset_state():
-    _STATE.update(ready=None, checked=0.0, info=None, disabled=False)
+    _state().update(ready=None, checked=0.0, info=None, disabled=False)
 
 
 def disable():
     """Stop using Neo4j in this process (its marks or aliases may be stale) until the service restarts or reloads."""
-    _STATE.update(ready=False, disabled=True)
+    _state().update(ready=False, disabled=True)
 
 
 def load(world_entities, domain, rows, overrides, added_aliases, batch=2000):
-    """Replace the graph with this corpus. rows are published evidence rows; overrides {(cable, paragraph): (class, controls)}."""
+    """Replace this dataset's part of the graph. rows are published evidence rows; overrides {(cable, paragraph): (class, controls)}.
+    Other datasets' nodes are left alone. Nodes from before datasets were tagged are removed with the default dataset."""
     from .marking import label
-    d = driver()
-    with d.session(database='neo4j') as s:
-        s.run('MATCH (n) CALL (n) { DETACH DELETE n } IN TRANSACTIONS OF 5000 ROWS').consume()
+    from . import store
+    d = driver(); name = _dataset()
+    with d.session(database=database()) as s:
+        old = '(x.dataset = $dataset OR x.dataset IS NULL)' if name == store.DEFAULT else 'x.dataset = $dataset'
+        # Relationships first, then nodes: one DETACH DELETE over a well-connected graph does not fit a 1 GB heap.
+        s.run(f'MATCH ()-[x]->() WHERE {old} CALL (x) {{ DELETE x }} IN TRANSACTIONS OF 5000 ROWS', dataset=name).consume()
+        s.run(f'MATCH (x) WHERE {old} CALL (x) {{ DETACH DELETE x }} IN TRANSACTIONS OF 5000 ROWS', dataset=name).consume()
+        s.run('CREATE INDEX entity_dataset IF NOT EXISTS FOR (n:Entity) ON (n.dataset)').consume()
         s.run('CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE').consume()
         s.run('CREATE INDEX entity_name IF NOT EXISTS FOR (n:Entity) ON (n.name)').consume()
         by_id = {e['id']: e for e in world_entities}
-        nodes = [{'id': e['id'], 'name': e['name'], 'kind': e['kind'], 'place': e.get('place') or '',
+        nodes = [{'dataset': name, 'id': e['id'], 'name': e['name'], 'kind': e['kind'], 'place': e.get('place') or '',
                   'aliases': list(e.get('aliases') or []) + [a for a in added_aliases.get(e['id'], []) if a not in (e.get('aliases') or [])],
                   'domain': domain.get(e['id']) or '', 'domain_name': by_id[domain[e['id']]]['name'] if domain.get(e['id']) else ''} for e in world_entities]
         for kind in sorted({n['kind'] for n in nodes}):
@@ -101,13 +127,13 @@ def load(world_entities, domain, rows, overrides, added_aliases, batch=2000):
             s.run(f'UNWIND $rows AS x CREATE (n:Entity:{kind.capitalize()}) SET n = x', rows=chunk).consume()
         for predicate in sorted({r['predicate'] for r in rows}):
             rel = predicate.upper()
-            chunk = [{'s': r['subject'], 'o': r['object'], 'p': {'rid': r['rid'], 'predicate': predicate, 'cable': r['cable'], 'paragraph': r['paragraph'], 'date': r['date'],
+            chunk = [{'s': r['subject'], 'o': r['object'], 'p': {'dataset': name, 'quote': r.get('quote') or '', 'rid': r['rid'], 'predicate': predicate, 'cable': r['cable'], 'paragraph': r['paragraph'], 'date': r['date'],
                       'until_date': r['until_date'] or '', 'classification': r['classification'], 'controls': r['controls'] or '', 'agency': r['agency'],
                       'mark': label(r['classification'], r['controls']), 'pub_mark': label(r['classification'], r['controls']), 'pub_classification': r['classification'], 'pub_controls': r['controls'] or '', 'remarked': False}} for r in rows if r['predicate'] == predicate]
             for i in range(0, len(chunk), batch):
                 s.run(f'UNWIND $rows AS x MATCH (a:Entity {{id: x.s}}), (b:Entity {{id: x.o}}) CREATE (a)-[r:{rel}]->(b) SET r = x.p', rows=chunk[i:i + batch]).consume()
-        counts = s.run('MATCH (n:Entity) WITH count(n) AS nodes MATCH ()-[r]->() RETURN nodes, count(r) AS relationships').single()
-        s.run('CREATE (m:Meta {signature: $sig, nodes: $n, relationships: $r, loaded_at: datetime()})', sig=corpus_signature(), n=counts['nodes'], r=counts['relationships']).consume()
+        counts = s.run('MATCH (n:Entity {dataset: $dataset}) WITH count(n) AS nodes OPTIONAL MATCH ()-[r {dataset: $dataset}]->() RETURN nodes, count(r) AS relationships', dataset=name).single()
+        s.run('CREATE (m:Meta {dataset: $dataset, signature: $sig, nodes: $n, relationships: $r, loaded_at: datetime()})', dataset=name, sig=corpus_signature(), n=counts['nodes'], r=counts['relationships']).consume()
     reset_state()
     apply_marks(overrides)
     return {'nodes': counts['nodes'], 'relationships': counts['relationships']}
@@ -116,11 +142,11 @@ def load(world_entities, domain, rows, overrides, added_aliases, batch=2000):
 def apply_marks(overrides):
     """Make the relationships' effective marks match the current override set."""
     from .marking import label
-    run('MATCH ()-[r]->() WHERE r.remarked SET r.classification = r.pub_classification, r.controls = r.pub_controls, r.mark = r.pub_mark, r.remarked = false')
+    run('MATCH ()-[r {dataset: $dataset}]->() WHERE r.remarked SET r.classification = r.pub_classification, r.controls = r.pub_controls, r.mark = r.pub_mark, r.remarked = false', dataset=_dataset())
     items = [{'cable': c, 'paragraph': p, 'classification': v[0], 'controls': v[1] or '', 'mark': label(v[0], v[1])} for (c, p), v in overrides.items()]
     if items:
-        run('UNWIND $items AS o MATCH ()-[r]->() WHERE r.cable = o.cable AND r.paragraph = o.paragraph '
-            'SET r.classification = o.classification, r.controls = o.controls, r.mark = o.mark, r.remarked = true', items=items)
+        run('UNWIND $items AS o MATCH ()-[r {dataset: $dataset}]->() WHERE r.cable = o.cable AND r.paragraph = o.paragraph '
+            'SET r.classification = o.classification, r.controls = o.controls, r.mark = o.mark, r.remarked = true', items=items, dataset=_dataset())
 
 
 def set_aliases(entity, names):
@@ -128,7 +154,7 @@ def set_aliases(entity, names):
 
 
 def _filter(persona, predicates, agencies, lo, hi, kinds):
-    clauses, params = [], {}
+    clauses, params = ['r.dataset = $dataset'], {'dataset': _dataset()}
     if persona == 'unclassified':
         clauses.append("r.classification = 'U' AND NOT r.controls CONTAINS 'LES'")
     if predicates:
@@ -149,7 +175,7 @@ def neighborhood_rids(persona, ids, hops=2, predicates=None, agencies=None, lo=N
     touching what was reached. Neo4j does the traversal and filtering; only integers cross the wire."""
     where, params = _filter(persona, predicates, agencies, lo, hi, kinds)
     reached = set(ids)
-    with driver().session(database='neo4j', default_access_mode='READ') as s:
+    with driver().session(database=database(), default_access_mode='READ') as s:
         for _ in range(max(0, hops - 1)):
             found = s.run(f'MATCH (n:Entity)-[r]-(m:Entity) WHERE n.id IN $reached{where} RETURN collect(DISTINCT m.id) AS ids', reached=sorted(reached), **params).single()['ids']
             reached |= set(found)
@@ -190,6 +216,6 @@ def console(query, limit=200, timeout=8):
             rows.append([_plain(record[k]) for k in keys])
         return keys, rows, more
 
-    with driver().session(database='neo4j', default_access_mode='READ') as s:
+    with driver().session(database=database(), default_access_mode='READ') as s:
         keys, rows, more = s.execute_read(work)
     return {'columns': keys, 'rows': rows, 'truncated': more}

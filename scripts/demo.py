@@ -20,7 +20,12 @@ def main():
     parser.add_argument('--world-dir',help='Separate expanded-world directory; also set INTELDOC_WORLD_DIR when serving it')
     parser.add_argument('--output-dir',help='Separate corpus directory; recommended for model pilots')
     parser.add_argument('--workers',type=int,default=1,help='Concurrent cables for model providers')
+    parser.add_argument('--dataset',help='For the neo4j command: load this dataset from INTELDOC_DATASETS instead of the default corpus')
     args=parser.parse_args()
+    if args.dataset:
+        from inteldoc import store
+        try:store.select(args.dataset)
+        except KeyError:parser.exit(1,f'No dataset named {args.dataset} in INTELDOC_DATASETS\n')
     if args.output_dir:use_dataset(args.output_dir)
     if args.world_dir:use_world_dir(args.world_dir)
     try:
@@ -41,10 +46,10 @@ def main():
             from inteldoc import cdr
             print(json.dumps({**cdr.generate(args.seed,args.cdr_count),**cdr.ingest()}))
         if args.command=='neo4j':
-            # Load the served corpus into Neo4j (INTELDOC_NEO4J_URI/USER/PASSWORD). Safe to repeat: it replaces the graph.
+            # Load the served corpus into Neo4j (INTELDOC_NEO4J_URI/USER/PASSWORD). Safe to repeat: it replaces this dataset's part of the graph.
             from inteldoc import neo, marks, aliases, app as web
             from inteldoc.store import connect
-            with connect() as db:rows=[dict(r) for r in db.execute('SELECT rowid AS rid,* FROM evidence')]
+            with connect() as db:rows=[dict(r) for r in db.execute('SELECT e.rowid AS rid,e.*,x.quote FROM evidence e LEFT JOIN evidence_extra x ON x.rid=e.rowid')]
             print(json.dumps(neo.load(web.world()['entities'],web.domain_of(),rows,marks.overrides(),aliases.by_entity())))
         if args.command in ['evaluate','build']:
             result=score();data_root().mkdir(parents=True,exist_ok=True)
