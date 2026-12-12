@@ -321,7 +321,8 @@ def retrieve(body:Question):
         facts=compact(selected,24)
     ambiguity=len(matches)>1 and not body.entity_id and any(len([e for e in matches if alias in e['aliases']])>1 for entity in matches for alias in entity['aliases'] if alias.casefold() in text)
     if ambiguity:facts=[]
-    summary=('This name identifies more than one person.' if ambiguity and not store.dataset_info()['synthetic'] else 'This alias identifies more than one fictional person. Select an entity below to disambiguate.' if ambiguity else f'Found {len(facts)} supported relationships in the accessible reporting. Each statement below links to its original paragraph.' if facts else 'No supported relationships were found in the accessible reporting. Try a canonical entity name, place, or a sample question.')
+    noun=store.dataset_info().get('document_noun')
+    summary=('This name identifies more than one person.' if ambiguity and not store.dataset_info()['synthetic'] else 'This alias identifies more than one fictional person. Select an entity below to disambiguate.' if ambiguity else (f'Found {len(facts)} supported relationships in the {noun}s. Each statement below links to the {noun} it was read from.' if facts else f'No supported relationships were found in the {noun}s. Try a full name, a company, or a sample question.') if noun else f'Found {len(facts)} supported relationships in the accessible reporting. Each statement below links to its original paragraph.' if facts else 'No supported relationships were found in the accessible reporting. Try a canonical entity name, place, or a sample question.')
     return {'summary':summary,'facts':facts,'entities':matches,'related_entities':[entities()[id] for id in sorted({f[k] for f in facts for k in ['subject','object']})],'ambiguous':ambiguity,'allowed':allowed}
 
 @app.post('/api/query')
@@ -428,10 +429,8 @@ def brief(body:Question):
                         log.warning('brief: model attempt %d failed for %r: %s: %s',attempt+1,body.question[:80],type(e).__name__,str(e)[:300].replace(chr(10),' '))
                         mode=f'Model brief unavailable ({type(e).__name__}); composed from the graph facts instead'
             if not paragraphs:
-                paragraphs=narrate.compose(body.question,facts,names,body.persona,len(cable_ids),agencies,len(call_ids))
                 noun=store.dataset_info().get('document_noun')
-                if noun:  # the composer speaks of cables; this dataset's documents are something else
-                    for p in paragraphs:p['text']=re.sub(r'\bcable(s?)\b',lambda m:noun+m.group(1),p['text']).replace(f'{noun}s reported by',f'{noun}s from the mailboxes of').replace(f'{noun} reported by',f'{noun} from the mailbox of')
+                paragraphs=narrate.compose(body.question,facts,names,body.persona,len(cable_ids),agencies,len(call_ids),noun,tuple(predicate_groups()['communications']) if noun else ())
             if provider is None or model:  # cache only what will not improve on a retry
                 if len(BRIEFS)>500:BRIEFS.clear()
                 BRIEFS[key]=(paragraphs,mode,model)
