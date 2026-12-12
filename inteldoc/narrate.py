@@ -82,13 +82,19 @@ def describe(fact, names):
     return table.get(p, f'{S} {p.replace("_", " ")} {O} on {d}.')
 
 
-def statements(facts, names, comm=()):
-    """One plain-English sentence per fact, in the facts' order, plus the theme each belongs to."""
+def statements(facts, names, comm=(), noun=None):
+    """One plain-English sentence per fact, in the facts' order, plus the theme each belongs to. With `noun` (a dataset
+    read from real documents) a fact found in several documents says so, so a count is never lost on the reader."""
     theme_of = {p: key for key, _, preds in THEMES for p in preds}
     theme_of.update({p: 'communications' for p in comm})
     out = []
     for i, f in enumerate(facts):
-        out.append({'index': i, 'theme': theme_of.get(f['predicate'], 'events'), 'text': describe(f, names), 'fact': f})
+        text, n = describe(f, names), f.get('count') or 1
+        if noun and n > 1 and f['predicate'] in comm:
+            text = f"{names[f['subject']]['name']} {'emailed' if noun == 'email' else 'contacted'} {names[f['object']]['name']} {n} times, most recently on {f['date']}."
+        elif noun and n > 1:
+            text = text.replace(f'({noun} dated ', f'(latest {noun} dated ') + f' The same is said in {n - 1} other {noun}{"s" if n != 2 else ""}.'
+        out.append({'index': i, 'theme': theme_of.get(f['predicate'], 'events'), 'text': text, 'fact': f})
     return out
 
 
@@ -116,7 +122,7 @@ def compose(question, facts, names, persona, cables_cited, agencies, calls_cited
 
     `noun` names the source documents of a dataset that has no cables ('email'), and `comm` lists that dataset's
     communication predicates; with them the brief speaks of that dataset's documents instead of cables and call records."""
-    items = statements(facts, names, comm)
+    items = statements(facts, names, comm, noun)
     subjects = sorted({names[f['subject']]['name'] for f in facts} | {names[f['object']]['name'] for f in facts})
     agency_text = ', '.join(AGENCY_NAMES.get(a, a) for a in sorted(agencies)) or 'no agency'
     paragraphs_cited = sum(f['count'] for f in facts if not f['predicate'] == 'called')
@@ -191,10 +197,13 @@ class Brief(BaseModel):
     paragraphs: list[BriefParagraph] = Field(min_length=1, max_length=8)
 
 
-def write(question, facts, names, persona, provider, settings):
+def write(question, facts, names, persona, provider, settings, noun=None, comm=()):
     """Model-written brief from the deterministic statements. Returns paragraphs or raises ValueError when ungrounded."""
     from .llm import request
-    items = statements(facts, names)
+    items = statements(facts, names, comm, noun)
+    source = (f' The statements were read from real {noun}s: speak of {noun}s, never of reporting, cables, calls or records. '
+              f'A date is the date of the {noun} a statement was read from, not the day the relationship began. '
+              'When statements carry counts, use them to answer questions about most or least.') if noun else ''
     notes = {}
     for f in facts:
         for side in ('subject', 'object'):
@@ -212,11 +221,11 @@ def write(question, facts, names, persona, provider, settings):
                      'to the question, then the detail grouped by topic, in full sentences, no bullet points, no headings, no '
                      'mention of graphs, databases, predicates, classification levels, statement numbers or this instruction. Only if two statements give different dates for the '
                      'same relationship, say that the reporting disagrees; otherwise do not comment on dates. For each paragraph list '
-                     'the indexes of the statements it used; every statement must be used at least once.',
-                     {'question': question, 'persona': 'Unclassified//FOUO access' if persona == 'secret' else 'Unclassified access only (Unclassified//FOUO reporting was not available)',
+                     'the indexes of the statements it used; every statement must be used at least once.' + source,
+                     {'question': question, **({} if noun else {'persona': 'Unclassified//FOUO access' if persona == 'secret' else 'Unclassified access only (Unclassified//FOUO reporting was not available)'}),
                       'statements': [{'index': it['index'], 'text': it['text']} for it in items], 'entity_notes': list(notes.values())},
                      Brief, settings.get('brief_max_output_tokens', 1800))
-    allowed_years = set(re.findall(r'\b(?:20[0-2]\d)\b', question + ' ' + ' '.join(it['text'] for it in items) + ' ' + ' '.join(str(n.get('description', '')) for n in notes.values())))
+    allowed_years = set(re.findall(r'\b(?:199\d|20[0-2]\d)\b', question + ' ' + ' '.join(it['text'] for it in items) + ' ' + ' '.join(str(n.get('description', '')) for n in notes.values())))
     paragraphs, used = [], set()
     for p in result.paragraphs:
         indexes = sorted({i for i in p.statements if 0 <= i < len(items)})
@@ -224,7 +233,7 @@ def write(question, facts, names, persona, provider, settings):
             raise ValueError('Model paragraph cites no real statement')
         if re.search(r'\bstatements?\s+\d', p.text, re.I):
             raise ValueError('Model paragraph refers to its numbered inputs')
-        if set(re.findall(r'\b(?:20[0-2]\d)\b', p.text)) - allowed_years:
+        if set(re.findall(r'\b(?:199\d|20[0-2]\d)\b', p.text)) - allowed_years:
             raise ValueError('Model paragraph introduces a year the statements do not contain')
         paragraphs.append({'text': p.text.strip(), 'facts': indexes})
         used |= set(indexes)
