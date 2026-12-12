@@ -203,7 +203,8 @@ def write(question, facts, names, persona, provider, settings, noun=None, comm=(
     items = statements(facts, names, comm, noun)
     source = (f' The statements were read from real {noun}s: speak of {noun}s, never of reporting, cables, calls or records. '
               f'A date is the date of the {noun} a statement was read from, not the day the relationship began. '
-              'When statements carry counts, use them to answer questions about most or least.') if noun else ''
+              'When statements carry counts, use them to answer questions about most or least. Keep what a person sent apart from '
+              'what they received: "A emailed B" means A was the sender, and each direction is ranked on its own.') if noun else ''
     notes = {}
     for f in facts:
         for side in ('subject', 'object'):

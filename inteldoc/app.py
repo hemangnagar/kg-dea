@@ -330,6 +330,12 @@ def retrieve(body:Question):
     if ids and not any(asked):
         # An open question about a named entity ("Who is X?", "What happened in Y in 2020?"): lead with what touches it.
         facts=prioritised(compact(selected,10**6,merge=real),ids)[:24]
+    elif most and ids:
+        # Who someone wrote to and who wrote to them are different answers: the busiest of each, sent first.
+        ranked=compact(selected,10**6,merge=True,by_count=True)
+        sent=[f for f in ranked if f['subject'] in ids]; received=[f for f in ranked if f['subject'] not in ids]
+        take=max(12,24-min(12,len(received)))
+        facts=sent[:take]+received[:24-len(sent[:take])]
     else:
         facts=compact(selected,24,merge=real,by_count=most)
     ambiguity=len(matches)>1 and not body.entity_id and any(len([e for e in matches if alias in e['aliases']])>1 for entity in matches for alias in entity['aliases'] if alias.casefold() in text)
