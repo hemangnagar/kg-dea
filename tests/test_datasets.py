@@ -108,3 +108,14 @@ def test_composed_brief_speaks_of_emails_for_an_email_dataset():
     assert 'Ann Lee emailed Bo Ray 7 times' in text and 'drawn from 2 emails and the email headers' in text
     assert 'The same is said in 1 other email.' in text
     assert not any(w in text.lower() for w in ('cable', 'call', 'reporting'))
+
+
+def test_statements_keep_counts_for_an_email_dataset():
+    from inteldoc import narrate
+    names = {i: {'id': i, 'name': n, 'kind': 'person'} for i, n in [('a', 'Ann Lee'), ('b', 'Bo Ray')]}
+    names['o'] = {'id': 'o', 'name': 'Acme', 'kind': 'organization'}
+    fact = lambda s, p, o, d, n: {'subject': s, 'predicate': p, 'object': o, 'date': d, 'until_date': None, 'count': n}
+    items = narrate.statements([fact('a', 'emailed', 'b', '2001-05-01', 7), fact('a', 'works_for', 'o', '2001-04-02', 3)], names, ('emailed',), 'email')
+    assert items[0]['text'] == 'Ann Lee emailed Bo Ray 7 times, most recently on 2001-05-01.'
+    assert items[1]['text'] == 'Ann Lee worked for Acme (latest email dated 2001-04-02). The same is said in 2 other emails.'
+    assert narrate.statements([fact('a', 'emailed', 'b', '2001-05-01', 7)], names)[0]['text'] == 'Ann Lee emailed Bo Ray on 2001-05-01.'

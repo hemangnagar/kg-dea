@@ -181,10 +181,13 @@ def graph_rows(persona,ids,hops,rows=None,**filters):
             log.warning('neo4j: traversal failed (%s: %s); using the in-memory edge list',type(e).__name__,str(e)[:160]); neo.reset_state()
     return neighborhood(rows if rows is not None else visible(persona),ids,hops)
 
-def compact(rows,limit=60):
-    grouped={}
+def compact(rows,limit=60,merge=False,by_count=False):
+    """Rows grouped into facts, newest first. With `merge` the same relationship said on many dates is one fact,
+    dated by its latest document and counted, so repetition does not crowd other facts out of an answer; `by_count`
+    then puts the most-repeated first (who emailed whom most)."""
+    grouped={}; real=merge
     for r in sorted(rows,key=lambda r:(r['date'],r['cable'],r['paragraph']),reverse=True):
-        key=(r['subject'],r['predicate'],r['object'],r['date'],r['until_date'])
+        key=(r['subject'],r['predicate'],r['object']) if real else (r['subject'],r['predicate'],r['object'],r['date'],r['until_date'])
         if key not in grouped:grouped[key]={**r,'mark':marking.label(r['classification'],r['controls']),'citations':[],'count':0,'agencies':[]}
         item=grouped[key]
         citation={'cable':r['cable'],'paragraph':r['paragraph'],'mark':marking.label(r['classification'],r['controls'])}
@@ -192,7 +195,9 @@ def compact(rows,limit=60):
         item['count']+=r.get('n') or 1
         if r['agency'] not in item['agencies']:item['agencies'].append(r['agency'])
         if r['cable'] and len(item['citations'])<3 and citation not in item['citations']:item['citations'].append(citation)
-    return list(grouped.values())[:limit]
+    facts=list(grouped.values())
+    if by_count:facts.sort(key=lambda f:-f['count'])  # stable: newest first among equals
+    return facts[:limit]
 
 def build_id():
     """Changes whenever the served page or the API code changes; an open tab compares it and reloads itself."""
@@ -311,14 +316,22 @@ def retrieve(body:Question):
     if asks('control','controls','controlled'):selected=near([r for r in selected if r['predicate']=='controls'])
     if asks('member','members','membership'):selected=near([r for r in selected if r['predicate'] in ('member_of','leads')])
     if asks('owner','owners','owns','owned','nominee'):selected=near([r for r in selected if r['predicate'] in ('owns','nominee_for')])
+    real=bool(store.dataset_info().get('document_noun')); most=False
+    if real:selected=[r for r in selected if r['subject']!=r['object']]  # a name read as its own counterpart says nothing
+    if real:  # the vocabulary of a dataset read from real documents
+        if asks('deal','deals','transaction','transactions','party'):selected=near([r for r in selected if any(ents[r[k]]['kind']=='deal' for k in ['subject','object'])])
+        if asks('met','meet','meets','meeting','meetings'):selected=near([r for r in selected if r['predicate']=='met_with'])
+        if asks('report','reports','reported','boss','manager'):selected=near([r for r in selected if r['predicate']=='reports_to'])
+        if asks('work','works','worked','employer','employed'):selected=near([r for r in selected if r['predicate']=='works_for'])
     if asks('call','called','calls','phone','phoned','spoke','talk','talked','email','emails','emailed','wrote'):
+        most=real
         # A call question is about someone: with no recognised name or number there is nothing to answer.
         selected=[r for r in rows if r['predicate'] in predicate_groups().get('communications',[]) and (r['subject'] in ids or r['object'] in ids)] if ids else []
     if ids and not any(asked):
         # An open question about a named entity ("Who is X?", "What happened in Y in 2020?"): lead with what touches it.
-        facts=prioritised(compact(selected,10**6),ids)[:24]
+        facts=prioritised(compact(selected,10**6,merge=real),ids)[:24]
     else:
-        facts=compact(selected,24)
+        facts=compact(selected,24,merge=real,by_count=most)
     ambiguity=len(matches)>1 and not body.entity_id and any(len([e for e in matches if alias in e['aliases']])>1 for entity in matches for alias in entity['aliases'] if alias.casefold() in text)
     if ambiguity:facts=[]
     noun=store.dataset_info().get('document_noun')
@@ -420,7 +433,7 @@ def brief(body:Question):
             if provider is not None:
                 for attempt in range(2):  # one retry: a truncated or malformed model reply is transient
                     try:
-                        paragraphs=narrate.write(body.question,facts,names,body.persona,provider,settings)
+                        paragraphs=narrate.write(body.question,facts,names,body.persona,provider,settings,*dataset_words())
                         model=settings['anthropic_model']; mode=f'Written by {model} from the graph facts, checked against them'
                         break
                     except BudgetExceeded:
@@ -429,8 +442,7 @@ def brief(body:Question):
                         log.warning('brief: model attempt %d failed for %r: %s: %s',attempt+1,body.question[:80],type(e).__name__,str(e)[:300].replace(chr(10),' '))
                         mode=f'Model brief unavailable ({type(e).__name__}); composed from the graph facts instead'
             if not paragraphs:
-                noun=store.dataset_info().get('document_noun')
-                paragraphs=narrate.compose(body.question,facts,names,body.persona,len(cable_ids),agencies,len(call_ids),noun,tuple(predicate_groups()['communications']) if noun else ())
+                paragraphs=narrate.compose(body.question,facts,names,body.persona,len(cable_ids),agencies,len(call_ids),*dataset_words())
             if provider is None or model:  # cache only what will not improve on a retry
                 if len(BRIEFS)>500:BRIEFS.clear()
                 BRIEFS[key]=(paragraphs,mode,model)
@@ -668,6 +680,11 @@ def runtime():
 PREDICATE_GROUPS={'structure':['leads','member_of','controls','allied_with','split_from','owns','nominee_for'],
                   'events':['participated_in','linked_to','occurred_at','transited','supported','involved_in','arrested_in','killed_in','extradited_in','released_in','elected_in','removed_in','paid_in','designated_in'],
                   'identifiers':['uses'],'communications':['called']}
+
+def dataset_words():
+    """(document noun, communication predicates) of a dataset read from real documents; (None, ()) for cables."""
+    noun=store.dataset_info().get('document_noun')
+    return noun,tuple(predicate_groups().get('communications',[])) if noun else ()
 
 def predicate_groups():
     """The relationship families the filters and views use; a dataset may name its own in dataset.json."""
