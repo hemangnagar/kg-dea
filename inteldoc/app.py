@@ -233,6 +233,22 @@ def document_count():
             return db.execute("SELECT count(*) FROM cables WHERE state='validated'").fetchone()[0] or db.execute('SELECT count(*) FROM documents').fetchone()[0]
     return cached(('documents',),make)
 
+def warm():
+    """Build every dataset's caches once, in the background, so the first visitor to a large dataset does not wait."""
+    for name in store.datasets():
+        token=store.select(name)
+        try:
+            started=time.time(); stats(); list_entities(); network()
+            if large():name_index()
+            log.info('warm: %s ready in %.1fs',name,time.time()-started)
+        except Exception as e:
+            log.warning('warm: %s failed: %s: %s',name,type(e).__name__,str(e)[:200])
+        finally:store.reset(token)
+
+@app.on_event('startup')
+def warm_in_background():
+    if os.getenv('INTELDOC_WARM','1')!='0':threading.Thread(target=warm,daemon=True,name='warm').start()
+
 @app.get('/api/stats')
 def stats(persona:Persona='secret'):
     def make():
@@ -248,7 +264,8 @@ def stats(persona:Persona='secret'):
 @app.get('/api/entities')
 def list_entities(q:str='',persona:Persona='secret'):
     allowed=allowed_ids(persona)
-    return [public_entity(e['id']) for e in entities().values() if e['id'] in allowed and (not q or q.casefold() in (e['name']+' '+' '.join(e['aliases'])).casefold())][:50]
+    from itertools import islice  # stop at fifty: a large dataset has tens of thousands of names
+    return list(islice((public_entity(e['id']) for e in entities().values() if e['id'] in allowed and (not q or q.casefold() in (e['name']+' '+' '.join(e['aliases'])).casefold())),50))
 
 class Question(BaseModel):
     question:str=Field(min_length=1,max_length=1000)
