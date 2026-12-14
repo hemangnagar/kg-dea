@@ -248,13 +248,15 @@
   async function drawPeople() {
     let id = selPerson();
     if (id && byId[id].kind !== 'person') id = null;
-    if (!id) id = NV.person && byId[NV.person] ? NV.person : defaultPerson();
+    // A large dataset's overview holds only its busiest people; the person a question named, or one clicked here,
+    // is shown all the same, because this view loads its own data for whoever is in the middle.
+    if (!id) id = NV.person || defaultPerson();
     if (!id) { $('#nv-canvas').innerHTML = ''; $('#nv-side').innerHTML = '<p class="muted">No accessible person.</p>'; return; }
     NV.person = id;
     const seq = NV.seq, cx = W / 2, cy = H / 2 - 6;
     let d, e;
     try { [d, e] = await Promise.all([api(`/api/explore?persona=${persona()}&hops=1&limit=1500&center=${encodeURIComponent(id)}${win()}`), api(`/api/entity/${encodeURIComponent(id)}?persona=${persona()}`)]); }
-    catch (err) { if (seq !== NV.seq || NV.view !== 'people') return; d = { nodes: [], edges: [] }; e = { ...byId[id], aliases: [], domain_name: byId[id].domain ? byId[byId[id].domain].name : '' }; }
+    catch (err) { if (seq !== NV.seq || NV.view !== 'people') return; d = { nodes: [], edges: [] }; const k = byId[id] || { id, name: id }; e = { ...k, aliases: [], domain_name: k.domain && byId[k.domain] ? byId[k.domain].name : '' }; }
     if (seq !== NV.seq || NV.view !== 'people' || NV.person !== id) return;
     const N = Object.fromEntries(d.nodes.map(n => [n.id, n])); d.nodes.forEach(n => { names[n.id] = names[n.id] || n; });
     const g = { org: {}, co: {}, ev: {}, ph: {}, pe: {} }, facts = [];
@@ -318,7 +320,8 @@
     if (t.dataset.nv) { go(t.dataset.nv); return; }
     if (t.dataset.nvgo) { go(t.dataset.nvgo); return; }
     if (t.dataset.nvclear) { NV.sel = null; draw(); return; }
-    if (t.dataset.p) { if (!byId[t.dataset.p]) return; if (NV.view === 'people' && byId[t.dataset.p].kind !== 'person') return; select(t.dataset.p); return; }
+    if (t.dataset.p && !byId[t.dataset.p]) { if (NV.view === 'people') { NV.sel = null; NV.person = t.dataset.p; draw(); } return; }
+    if (t.dataset.p) { if (NV.view === 'people' && byId[t.dataset.p].kind !== 'person') return; select(t.dataset.p); return; }
     if (t.dataset.o) { if (!byId[t.dataset.o]) return; NV.sel = t.dataset.o; if (NV.view === 'people') NV.view = 'orgs'; draw(); }
   });
   net.addEventListener('submit', e => {
